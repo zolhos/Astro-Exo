@@ -1,6 +1,6 @@
 # Astro-Exo 🪐✨
 
-**High-Precision Bayesian Inference, Spatial Vetting, and GPU-Accelerated Pipeline for Exoplanet Discovery and Transit Characterization.**
+**High-Precision Bayesian Inference, Spatial Vetting, and Pipeline for Exoplanet Validation and Transit Characterization.**
 
 [![CI](https://github.com/zolhos/Astro-Exo/actions/workflows/ci.yml/badge.svg)](https://github.com/zolhos/Astro-Exo/actions/workflows/ci.yml)
 [![Version: 1.0.0](https://img.shields.io/badge/version-1.0.0-blue.svg)](RELEASE_NOTES.md)
@@ -8,7 +8,7 @@
 [![Paper](https://img.shields.io/badge/Paper-JOSS%2FAAS-orange.svg)](paper/paper.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 54 passing](https://img.shields.io/badge/tests-54%20passing-brightgreen.svg)](tests/)
+[![Tests: 70 passing](https://img.shields.io/badge/tests-70%20passing-brightgreen.svg)](tests/)
 
 ---
 

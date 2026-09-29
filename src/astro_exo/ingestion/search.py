@@ -81,4 +81,4 @@ def verify_against_exoplanet_archive(
 
         return True, "Candidate is uncataloged in NASA Exoplanet Archive"
     except Exception as e:
-        return True, f"Could not complete archive TAP query ({e}), assuming pending vetting."
+        return False, f"Could not complete archive TAP query ({e}). Archive cross-match inconclusive."

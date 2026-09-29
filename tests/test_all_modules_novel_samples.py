@@ -358,7 +358,7 @@ class TestAllModulesWithNovelSamples(unittest.TestCase):
         flux_err = np.full_like(flux_obs, 8e-5)
 
         fitter = JaxNutsTransitFitter(t_pts, flux_obs, flux_err, period=p, t0_prior_mean=t0)
-        samples = fitter.run_nuts(num_warmup=40, num_samples=60, num_chains=1)
+        samples = fitter.run_nuts(num_warmup=80, num_samples=80, num_chains=1, seed=42)
         self.assertIsInstance(samples, dict)
         self.assertIn("rp", samples)
         self.assertIn("a_rs", samples)

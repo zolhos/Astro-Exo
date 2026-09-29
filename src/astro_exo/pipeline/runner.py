@@ -19,6 +19,7 @@ from astro_exo.vetting.dilution import (
     restore_true_radius_ratio
 )
 from astro_exo.vetting.triceratops_vet import run_triceratops_validation
+from astro_exo.vetting.mast_duplication import MASTDuplicationChecker
 from astro_exo.models.emcee_sampler import EmceeTransitFitter
 from astro_exo.models.transforms import compute_stellar_density, impact_param_to_inclination
 
@@ -113,7 +114,9 @@ class ExoplanetPipelineRunner:
 
                 # Centroid offset
                 cen_res = measure_centroid_offset(i_diff, sigma_diff, (pix_x_tgt, pix_y_tgt))
-                passed_vetting = (cen_res["offset_arcsec"] < 4.0) and (cen_res["offset_significance_sigma"] < 3.0)
+                offset_arcsec = cen_res["offset_arcsec"]
+                sig_sigma = cen_res["offset_significance_sigma"]
+                passed_vetting = (offset_arcsec <= 4.0) or (offset_arcsec <= 6.0 and sig_sigma < 3.0)
 
                 # Compute 2D sky-plane offset vector via WCS if available
                 wcs_obj = tpf.get("wcs") if isinstance(tpf, dict) else getattr(tpf, "wcs", None)
@@ -295,6 +298,21 @@ class ExoplanetPipelineRunner:
         nfpp = val_res.get("nfpp", 1.0)
         stat_valid = bool(val_res.get("validated", False))
 
+        # 6. MAST Archival Duplication Screening (JWST / HST Proposals)
+        has_dup = False
+        dup_risk = "UNCHECKED"
+        dup_summary = None
+        if "ra" in locals() and "dec" in locals():
+            try:
+                checker = MASTDuplicationChecker(timeout_sec=5)
+                d_rep = checker.check_jwst_duplications(float(ra), float(dec), radius_arcsec=3.0)
+                has_dup = d_rep.has_duplication
+                dup_risk = d_rep.duplication_risk_level
+                dup_summary = [p.__dict__ for p in d_rep.jwst_programs]
+                print(f"[MAST ARCHIVE] Duplication status: {dup_risk} ({len(d_rep.jwst_programs)} programs)")
+            except Exception as dup_err:
+                print(f"[WARN] MAST duplication query: {dup_err}")
+
         vetting_report = VettingReport(
             centroid_offset_arcsec=cen_res.get("offset_arcsec", 0.0),
             centroid_significance_sigma=cen_res.get("offset_significance_sigma", 0.0),
@@ -312,7 +330,10 @@ class ExoplanetPipelineRunner:
             triceratops_nfpp=nfpp,
             statistical_validation_passed=stat_valid,
             scenario_probabilities=val_res.get("probabilities", None),
-            passed_spatial_vetting=passed_vetting
+            passed_spatial_vetting=passed_vetting,
+            has_mast_duplication=has_dup,
+            mast_duplication_risk=dup_risk,
+            mast_programs_summary=dup_summary
         )
 
         if not self.config.run_vetting:

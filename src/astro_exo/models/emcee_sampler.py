@@ -107,14 +107,23 @@ def log_likelihood(
     yerr: np.ndarray,
     period: float,
     supersample_factor: int = 1,
-    exp_time: float = 0.0
+    exp_time: float = 0.0,
+    gp_model: Optional[Any] = None,
+    sigma_gp: Optional[float] = None,
+    rho_gp: Optional[float] = None
 ) -> float:
-    """Gaussian log likelihood."""
+    """Gaussian log likelihood with optional celerite2 GP noise modeling."""
     model = evaluate_batman_model(theta, t, period, supersample_factor, exp_time)
     if not np.all(np.isfinite(model)):
         return -np.inf
-    residuals = (y - model) / yerr
-    chi2 = np.sum(residuals ** 2)
+    residuals = y - model
+    if gp_model is not None and sigma_gp is not None and rho_gp is not None:
+        try:
+            return float(gp_model.compute_gp_log_likelihood(residuals, sigma_gp, rho_gp))
+        except Exception:
+            pass
+    norm_res = residuals / yerr
+    chi2 = np.sum(norm_res ** 2)
     if not np.isfinite(chi2):
         return -np.inf
     return -0.5 * chi2
@@ -128,13 +137,19 @@ def log_posterior(
     period: float,
     t0_ref: float,
     supersample_factor: int = 1,
-    exp_time: float = 0.0
+    exp_time: float = 0.0,
+    gp_model: Optional[Any] = None,
+    sigma_gp: Optional[float] = None,
+    rho_gp: Optional[float] = None
 ) -> float:
-    """Combined log posterior."""
+    """Combined log posterior with optional GP noise coupling."""
     lp = log_uniform_prior(theta, t0_ref, period)
     if not np.isfinite(lp):
         return -np.inf
-    ll = log_likelihood(theta, t, y, yerr, period, supersample_factor, exp_time)
+    ll = log_likelihood(
+        theta, t, y, yerr, period, supersample_factor, exp_time,
+        gp_model=gp_model, sigma_gp=sigma_gp, rho_gp=rho_gp
+    )
     if not np.isfinite(ll):
         return -np.inf
     return lp + ll
@@ -157,8 +172,14 @@ class EmceeTransitFitter:
         period: float,
         t0_expected: float,
         supersample_factor: int = 1,
-        exp_time: float = 0.0
+        exp_time: float = 0.0,
+        gp_model: Optional[Any] = None,
+        sigma_gp: Optional[float] = None,
+        rho_gp: Optional[float] = None
     ):
+        self.gp_model = gp_model
+        self.sigma_gp = sigma_gp
+        self.rho_gp = rho_gp
         # Strict sanitization against NaNs, infinities, and non-positive errors
         valid = np.isfinite(time) & np.isfinite(flux) & np.isfinite(flux_err) & (flux_err > 0)
         self.time = np.ascontiguousarray(time[valid], dtype=np.float64)
@@ -205,7 +226,8 @@ class EmceeTransitFitter:
                 return 1e6 + 1e5 * dist_t0
             ll = log_likelihood(
                 p, self.time, self.flux, self.flux_err, self.period,
-                self.supersample_factor, self.exp_time
+                self.supersample_factor, self.exp_time,
+                gp_model=self.gp_model, sigma_gp=self.sigma_gp, rho_gp=self.rho_gp
             )
             return -(lp + ll)
 
@@ -266,7 +288,8 @@ class EmceeTransitFitter:
             log_posterior,
             args=(
                 self.time, self.flux, self.flux_err, self.period, self.t0_expected,
-                self.supersample_factor, self.exp_time
+                self.supersample_factor, self.exp_time,
+                self.gp_model, self.sigma_gp, self.rho_gp
             ),
             pool=pool
         )

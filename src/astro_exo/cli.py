@@ -146,19 +146,38 @@ def main(argv=None):
         from astro_exo.vetting.dilution import calculate_critical_delta_mag
 
         tpf = fetch_tess_tpf(args.tic, sector=args.sector)
+        if isinstance(tpf, dict):
+            t_tpf = tpf["time"]
+            f_tpf = tpf["flux"]
+            e_tpf = tpf["flux_err"]
+            ra, dec = tpf["ra"], tpf["dec"]
+            if "wcs" in tpf and tpf["wcs"] is not None:
+                pix_x, pix_y = tpf["wcs"].all_world2pix(ra, dec, 0)
+            else:
+                pix_x, pix_y = (tpf["flux"].shape[2] / 2.0, tpf["flux"].shape[1] / 2.0)
+        else:
+            t_tpf = tpf.time.value
+            f_tpf = tpf.flux.value
+            e_tpf = tpf.flux_err.value
+            ra, dec = tpf.ra, tpf.dec
+            pix_x, pix_y = tpf.wcs.all_world2pix(ra, dec, 0)
+
         i_out, i_in, i_diff, sigma_diff = calculate_difference_image(
-            tpf.time.value, tpf.flux.value, tpf.flux_err.value,
+            t_tpf, f_tpf, e_tpf,
             args.period, args.t0, args.duration / 24.0
         )
-        pix_x, pix_y = tpf.wcs.all_world2pix(tpf.ra, tpf.dec, 0)
         res = measure_centroid_offset(i_diff, sigma_diff, (pix_x, pix_y))
+
+        offset_arcsec = res["offset_arcsec"]
+        sig_sigma = res["offset_significance_sigma"]
+        passed = (offset_arcsec <= 4.0) or (offset_arcsec <= 6.0 and sig_sigma < 3.0)
 
         print("\n========================================================")
         print("          ASTRO-EXO: RESULTADO DE VETTING ESPACIAL      ")
         print("========================================================")
-        print(f"Offset Astrométrico       : {res['offset_arcsec']:.2f}\"")
-        print(f"Significância Estatística : {res['offset_significance_sigma']:.1f}σ")
-        status = "PASSED" if res['offset_significance_sigma'] < 3.0 else "REJECTED_FP"
+        print(f"Offset Astrométrico       : {offset_arcsec:.2f}\"")
+        print(f"Significância Estatística : {sig_sigma:.1f}σ")
+        status = "PASSED" if passed else "REJECTED_FP"
         print(f"Decisão de Centróide      : {status}")
         print("========================================================")
         return 0

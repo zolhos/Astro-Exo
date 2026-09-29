@@ -27,6 +27,9 @@ class VettingReport:
     statistical_validation_passed: bool = False
     scenario_probabilities: Optional[Dict[str, float]] = None
     passed_spatial_vetting: bool = False
+    has_mast_duplication: bool = False
+    mast_duplication_risk: str = "UNCHECKED"
+    mast_programs_summary: Optional[List[Dict[str, Any]]] = None
 
 
 @dataclass

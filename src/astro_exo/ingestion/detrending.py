@@ -53,47 +53,52 @@ def flatten_lightcurve(
         )
         return flatten_flux, trend
     except ImportError:
-        # Calcula a cadência temporal real amostrada
-        if len(time) > 1:
-            diffs = np.diff(time)
+        # Segmenta a série temporal em blocos contínuos para evitar Gibbs ringing em gaps orbitais (> 0.5 dias)
+        break_tolerance = 0.5
+        time_diffs = np.diff(time)
+        split_indices = np.where(time_diffs > break_tolerance)[0] + 1
+        segments_time = np.split(time, split_indices)
+        segments_flux = np.split(flux, split_indices)
+        segments_mask = np.split(transit_mask, split_indices) if transit_mask is not None else [None] * len(segments_time)
+
+        trend_segments = []
+        for t_seg, f_seg, m_seg in zip(segments_time, segments_flux, segments_mask):
+            if len(t_seg) < 4:
+                trend_segments.append(np.full_like(f_seg, float(np.nanmedian(f_seg)) if len(f_seg) > 0 else 1.0))
+                continue
+
+            diffs = np.diff(t_seg)
             valid_diffs = diffs[~np.isnan(diffs) & (diffs > 0)]
             dt = float(np.nanmedian(valid_diffs)) if len(valid_diffs) > 0 else (1.0 / 48.0)
-        else:
-            dt = 1.0 / 48.0
-
-        win = max(int(window_length / dt), 11)
-        if win % 2 == 0:
-            win += 1
-        if win >= len(flux):
-            win = len(flux) - 1 if len(flux) % 2 == 0 else len(flux)
+            win = max(int(window_length / dt), 7)
+            if win % 2 == 0:
+                win += 1
+            if win >= len(f_seg):
+                win = len(f_seg) - 1 if len(f_seg) % 2 == 0 else len(f_seg)
             win = max(win, 3)
 
-        # Se transit_mask fornecido, interpola os pontos de trânsito a partir dos pontos fora do trânsito
-        # para que o filtro nunca atenue a profundidade do trânsito
-        if transit_mask is not None and np.any(transit_mask):
-            flux_for_filter = np.copy(flux)
-            out_mask = ~transit_mask & ~np.isnan(flux)
-            if np.sum(out_mask) >= 2:
-                flux_for_filter[transit_mask] = np.interp(
-                    time[transit_mask],
-                    time[out_mask],
-                    flux[out_mask]
-                )
-        else:
-            flux_for_filter = flux
+            f_filt = np.copy(f_seg)
+            if m_seg is not None and np.any(m_seg):
+                out_m = ~m_seg & ~np.isnan(f_seg)
+                if np.sum(out_m) >= 2:
+                    f_filt[m_seg] = np.interp(t_seg[m_seg], t_seg[out_m], f_seg[out_m])
 
-        try:
-            from scipy.signal import savgol_filter
-            polyorder = min(2, win - 1)
-            trend = savgol_filter(flux_for_filter, window_length=win, polyorder=polyorder)
-        except ImportError:
-            # Pure numpy moving average fallback
-            k = win
-            kernel = np.ones(k) / k
-            trend = np.convolve(flux_for_filter, kernel, mode="same")
-            trend[:k // 2] = trend[k // 2]
-            trend[-k // 2:] = trend[-k // 2 - 1]
-        
+            try:
+                from scipy.signal import savgol_filter
+                polyorder = min(2, win - 1)
+                seg_trend = savgol_filter(f_filt, window_length=win, polyorder=polyorder)
+            except ImportError:
+                k = win
+                kernel = np.ones(k) / k
+                seg_trend = np.convolve(f_filt, kernel, mode="same")
+                half = k // 2
+                if half > 0 and len(seg_trend) > 2 * half:
+                    seg_trend[:half] = np.linspace(f_filt[0], seg_trend[half], half)
+                    seg_trend[-half:] = np.linspace(seg_trend[-half - 1], f_filt[-1], half)
+
+            trend_segments.append(seg_trend)
+
+        trend = np.concatenate(trend_segments)
         flatten_flux = flux / (trend + 1e-12)
         return flatten_flux, trend
 

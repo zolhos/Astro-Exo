@@ -12,14 +12,15 @@ import numpy as np
 os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
 
 
-def build_numpyro_transit_model():
+def build_numpyro_transit_model(platform: Optional[str] = None):
     """
     Constructs a callable NumPyro probabilistic model for exoplanet transits.
     Requires `jax` and `numpyro`.
     """
     try:
         import jax
-        jax.config.update("jax_platform_name", "cpu")
+        if platform is not None:
+            jax.config.update("jax_platform_name", platform)
         import jax.numpy as jnp
         import numpyro
         import numpyro.distributions as dist
@@ -63,10 +64,7 @@ def build_numpyro_transit_model():
         u1 = numpyro.deterministic("u1", 2.0 * sqrt_q1 * q2)
         u2 = numpyro.deterministic("u2", sqrt_q1 * (1.0 - 2.0 * q2))
 
-        # 4. Eccentricity parametrization
-        ecc = numpyro.sample("ecc", dist.Uniform(0.0, 0.8))
-
-        # 5. Baseline flux and observational jitter
+        # 4. Baseline flux and observational jitter
         f0 = numpyro.sample("f0", dist.Normal(1.0, 0.01))
         log_jitter = numpyro.sample("log_jitter", dist.Uniform(-12.0, -4.0))
         sigma_jitter = jnp.exp(log_jitter)
@@ -74,7 +72,7 @@ def build_numpyro_transit_model():
         # Total variance
         total_err = jnp.sqrt((flux_err**2) + (sigma_jitter**2)) if flux_err is not None else sigma_jitter
 
-        # 6. Smooth Differentiable Transit Light Curve Model
+        # 5. Smooth Differentiable Transit Light Curve Model
         phase_rad = 2.0 * jnp.pi * (time - t0) / period
         cos_phase = jnp.cos(phase_rad)
         sin_phase = jnp.sin(phase_rad)
@@ -93,10 +91,11 @@ def build_numpyro_transit_model():
         # Smooth ingress/egress fraction using smooth sigmoid
         transit_frac = jax.nn.sigmoid(6.0 * (z1 - z_proj) / ingress_width) * jax.nn.sigmoid(8.0 * cos_phase)
 
-        # Quadratic limb-darkened center-to-limb profile with safe sqrt
+        # Quadratic limb-darkened center-to-limb profile normalized by mean stellar surface intensity
         mu_star = jnp.sqrt(jnp.maximum(1e-6, 1.0 - jnp.minimum(0.9999, z_proj)**2))
-        ld_factor = 1.0 - u1 * (1.0 - mu_star) - u2 * ((1.0 - mu_star)**2)
-        ld_factor = jnp.clip(ld_factor, 0.2, 1.2)
+        ld_profile = 1.0 - u1 * (1.0 - mu_star) - u2 * ((1.0 - mu_star)**2)
+        ld_norm = 1.0 - (u1 / 3.0) - (u2 / 6.0)
+        ld_factor = jnp.clip(ld_profile / jnp.maximum(1e-4, ld_norm), 0.1, 1.5)
 
         dip = (rp**2) * ld_factor * transit_frac
         mu = f0 - dip

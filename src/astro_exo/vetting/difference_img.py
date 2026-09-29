@@ -62,17 +62,19 @@ def measure_centroid_offset(
     Calculates the first spatial moments of the difference image and
     computes offset from the target's catalog pixel coordinate with Monte Carlo error propagation.
     """
-    ny, nx = i_diff.shape
+    i_diff_clean = np.nan_to_num(i_diff, nan=0.0)
+    sigma_diff_clean = np.nan_to_num(sigma_diff, nan=0.0)
+    ny, nx = i_diff_clean.shape
     x_grid, y_grid = np.meshgrid(np.arange(nx), np.arange(ny))
 
-    snr_diff = i_diff / (sigma_diff + 1e-12)
+    snr_diff = np.where(sigma_diff_clean > 0, i_diff_clean / (sigma_diff_clean + 1e-12), 0.0)
     diff_mask = snr_diff >= snr_threshold
 
     if np.sum(diff_mask) < 1:
         # Fallback to entire image if no single pixel passes threshold
-        diff_mask = np.ones_like(i_diff, dtype=bool)
+        diff_mask = np.ones_like(i_diff_clean, dtype=bool)
 
-    weights = np.clip(i_diff * diff_mask, 0.0, None)
+    weights = np.nan_to_num(np.clip(i_diff_clean * diff_mask, 0.0, None), nan=0.0)
     weight_sum = np.sum(weights)
 
     if weight_sum <= 0:
@@ -95,8 +97,8 @@ def measure_centroid_offset(
     rng = np.random.default_rng(42)
 
     for i in range(n_mc_perturbations):
-        pert = i_diff + rng.normal(0.0, sigma_diff)
-        p_weights = np.clip(pert * diff_mask, 0.0, None)
+        pert = i_diff_clean + rng.normal(0.0, sigma_diff_clean)
+        p_weights = np.nan_to_num(np.clip(pert * diff_mask, 0.0, None), nan=0.0)
         p_sum = np.sum(p_weights)
         if p_sum > 0:
             mc_x[i] = np.sum(x_grid * p_weights) / p_sum
@@ -104,8 +106,8 @@ def measure_centroid_offset(
         else:
             mc_x[i], mc_y[i] = x_diff_cen, y_diff_cen
 
-    sigma_x = float(np.std(mc_x))
-    sigma_y = float(np.std(mc_y))
+    sigma_x = float(np.nanstd(mc_x))
+    sigma_y = float(np.nanstd(mc_y))
     sigma_offset_arcsec = float(np.hypot(sigma_x, sigma_y) * tess_pixel_scale_arcsec)
     significance = float(offset_arcsec / sigma_offset_arcsec) if sigma_offset_arcsec > 0 else 0.0
 
@@ -187,8 +189,15 @@ def vet_target_pixel_file(
     offset_arcsec = offset_results["offset_arcsec"]
     sig_sigma = offset_results["offset_significance_sigma"]
 
-    # Critério de aprovação: centróide centrado no alvo (< limiar angular ou insignificante estatisticamente)
-    is_on_target = (offset_arcsec <= max_allowed_offset_arcsec) or (sig_sigma < max_significance_sigma)
+    # Critério de aprovação:
+    # 1. Centróide estritamente dentro da tolerância de pixel/PRF (<= max_allowed_offset_arcsec)
+    # 2. Ou caso marginal próximo ao limite com significância estatística não detectada (< max_significance_sigma)
+    if offset_arcsec <= max_allowed_offset_arcsec:
+        is_on_target = True
+    elif offset_arcsec <= 1.5 * max_allowed_offset_arcsec and sig_sigma < max_significance_sigma:
+        is_on_target = True
+    else:
+        is_on_target = False
 
     return {
         "passed": bool(is_on_target),
