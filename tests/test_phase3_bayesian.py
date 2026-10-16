@@ -243,6 +243,55 @@ class TestPhase3BayesianInference(unittest.TestCase):
 
         self.assertAlmostEqual(log_l, expected_log_l, places=6)
 
+    def test_06_emcee_vs_jax_nuts_equivalence_and_gp_pipeline(self):
+        """Verifies equivalence between Emcee (batman) and JAX-NUTS transit profiles and tests GP-coupled Emcee fitting."""
+        from astro_exo.models.jax_nuts import JaxNutsTransitFitter
+
+        period = 3.0
+        t0_true = 100.0
+        rp_true = 0.10
+        a_rs_true = 11.5
+        b_true = 0.20
+        q1_true = 0.35
+        q2_true = 0.30
+        f0_true = 1.0
+
+        t = np.linspace(99.85, 100.15, 120)
+        theta_true = np.array([t0_true, rp_true, a_rs_true, b_true, q1_true, q2_true, f0_true])
+        pure_flux = evaluate_batman_model(theta_true, t, period)
+
+        rng = np.random.default_rng(77)
+        sigma = 0.0004
+        noisy_flux = pure_flux + rng.normal(0.0, sigma, size=len(t))
+        flux_err = np.full_like(t, sigma)
+
+        # 1. Test Emcee fitter with coupled CeleriteGPNoiseModel
+        gp_model = CeleriteGPNoiseModel(t, flux_err, transit_duration=0.10)
+        emcee_fitter = EmceeTransitFitter(
+            time=t,
+            flux=noisy_flux,
+            flux_err=flux_err,
+            period=period,
+            t0_expected=t0_true,
+            gp_model=gp_model,
+            sigma_gp=0.0002,
+            rho_gp=0.50
+        )
+        map_theta = emcee_fitter.fit_map()
+        self.assertAlmostEqual(map_theta[1], rp_true, delta=0.025)
+
+        # 2. Test JAX-NUTS differentiable profile equivalence on the same transit data
+        jax_fitter = JaxNutsTransitFitter(
+            time=t,
+            flux=noisy_flux,
+            flux_err=flux_err,
+            period=period,
+            t0_prior_mean=t0_true
+        )
+        jax_samples = jax_fitter.run_nuts(num_warmup=60, num_samples=80, num_chains=1, seed=42)
+        rp_jax = float(np.median(jax_samples["rp"]))
+        self.assertAlmostEqual(rp_jax, rp_true, delta=0.025)
+
 
 if __name__ == "__main__":
     unittest.main()

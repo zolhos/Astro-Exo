@@ -1,11 +1,13 @@
-# Handout da Sessão: Astro-Exo 🪐🚀
+# Session Handout (Phase 6): End-to-End Validation & Production Roadmap / Handout da Sessão: Astro-Exo 🪐🚀
+
+> **English Summary:** Technical session report covering end-to-end multi-target validation across Phases 1–6 of `Astro-Exo` (`v1.0.0`), outputting diagnostic figures, catalogs, and validation reports in `results/rodada_amostras_ineditas/` (expanded to **50 confirmed exoplanets + 1 real TPF false-positive control `TOI-1009.01`, totaling 306 figures**, backed by **73 passing automated tests**).
 
 **Sessão Pré-Fase Final: Rodada Completa de Testes com Amostras Inéditas, Auditoria de Módulos (Fases 1 a 5) e Roteiro de Construção da Fase Final**
 
 *Data da Sessão: 24 de Setembro de 2026*  
 *Repositório: [github.com/zolhos/Astro-Exo](https://github.com/zolhos/Astro-Exo.git)*  
 *Dispositivo de Execução: Apple MacBook Air M2 (2022) • macOS 26.5 • 8 GB Memória Unificada*  
-*Status do Pipeline: Fases 1 a 5 Concluídas e Validadas • 32 Testes Automatizados Aprovados (100% de Sucesso)*  
+*Status do Pipeline: Fases 1 a 6 Concluídas e Validadas • 73 Testes Automatizados Aprovados (100% de Sucesso em v1.0.0)*  
 *Diretório de Artefatos Dedicado: `results/rodada_amostras_ineditas/`*
 
 ---

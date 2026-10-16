@@ -52,24 +52,23 @@ def fetch_nasa_tois(
                 if r.get("expected_disp") in dispositions and r.get("period_days") is not None
             ]
             if len(filtered) >= limit:
-                print(f"[PROTEÇÃO DE COTA] Reutilizando cache local de TOIs ({cache_path}) - 0 requisições HTTP feitas à NASA.")
+                print(f"[QUOTA GUARD] Reusing local TOI cache ({cache_path}) - 0 HTTP requests sent to NASA.")
                 return filtered[:limit]
             else:
-                print(f"[CACHE INFO] Cache possui {len(filtered)} alvos correspondentes, mas {limit} foram solicitados. Consultando NASA TAP...")
+                print(f"[CACHE INFO] Cache has {len(filtered)} matching targets, but {limit} requested. Querying NASA TAP...")
         except Exception as e:
-            print(f"[CACHE AVISO] Falha ao ler cache local ({e}), realizando consulta segura...")
+            print(f"[CACHE WARN] Failed to read local cache ({e}), performing safe query...")
 
-    # 2. Executa consulta segura à API TAP da NASA
-    print(f"[NASA TAP API] Conectando ao NASA Exoplanet Archive (limite seguro: {limit * 3} registros)...")
+    # 2. Execute rate-limited query to NASA TAP API
+    print(f"[NASA TAP API] Connecting to NASA Exoplanet Archive (safe limit: {limit * 3} records)...")
 
-    # Colunas essenciais da tabela 'toi'
+    # Essential columns from 'toi' table
     columns = [
         "tid", "toi", "toidisplay", "tfopwg_disp",
         "pl_orbper", "pl_tranmid", "pl_trandurh", "pl_trandep",
         "pl_rade", "st_rad"
     ]
     col_str = ", ".join(columns)
-    # Busca um número controlado para permitir filtragem local sem sobrecarregar o TAP
     query_limit = max(limit * 4, 40)
     tap_query = f"select top {query_limit} {col_str} from toi order by toi asc"
 
@@ -90,10 +89,10 @@ def fetch_nasa_tois(
         with urllib.request.urlopen(req, context=ctx, timeout=20) as resp:
             raw_json = json.loads(resp.read().decode("utf-8"))
         dt = time.perf_counter() - t0
-        print(f"[NASA TAP API] Resposta recebida em {dt:.2f}s ({len(raw_json)} registros).")
+        print(f"[NASA TAP API] Response received in {dt:.2f}s ({len(raw_json)} records).")
     except Exception as net_err:
         if os.path.exists(cache_path):
-            print(f"[NASA TAP API AVISO] Falha na rede ({net_err}). Utilizando cache em disco ({cache_path}) como fallback...")
+            print(f"[NASA TAP API WARN] Network failure ({net_err}). Using disk cache ({cache_path}) as fallback...")
             with open(cache_path, "r", encoding="utf-8") as f:
                 cached_data = json.load(f)
             filtered = [
@@ -103,10 +102,9 @@ def fetch_nasa_tois(
             return filtered[:limit]
         raise net_err
 
-    # 3. Formata e normaliza para o padrão do Astro-Exo
+    # 3. Format and normalize to Astro-Exo schema
     formatted_targets = []
     for row in raw_json:
-        # Pula registros sem efeméride válida
         if row.get("pl_orbper") is None or row.get("pl_tranmid") is None:
             continue
 
@@ -133,17 +131,20 @@ def fetch_nasa_tois(
         }
         formatted_targets.append(item)
 
-    # 4. Salva no cache em disco para evitar novas requisições nas próximas 24 horas
+    # 4. Save to local disk cache to avoid redundant queries within 24h TTL
     with open(cache_path, "w", encoding="utf-8") as f_cache:
         json.dump(formatted_targets, f_cache, indent=2)
-    print(f"[PROTEÇÃO DE COTA] Cache salvo em {cache_path} (Válido por {CACHE_TTL_HOURS:.0f}h).")
+    print(f"[QUOTA GUARD] Cache saved to {cache_path} (Valid for {CACHE_TTL_HOURS:.0f}h).")
 
-    # 5. Filtra por disposição desejada
+    # 5. Filter by requested disposition
     filtered = [
         r for r in formatted_targets
         if r.get("expected_disp") in dispositions
     ]
     return filtered[:limit]
+
+
+fetch_tois_tap = fetch_nasa_tois
 
 
 def export_tois_to_csv(targets: List[Dict[str, Any]], output_path: str) -> str:
@@ -159,3 +160,4 @@ def export_tois_to_csv(targets: List[Dict[str, Any]], output_path: str) -> str:
         for t in targets:
             writer.writerow(t)
     return output_path
+

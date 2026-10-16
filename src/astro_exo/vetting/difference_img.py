@@ -162,14 +162,14 @@ def vet_target_pixel_file(
     flux_err = tpf_data["flux_err"]
     duration_days = duration_hours / 24.0
 
-    # Determina a coordenada de referência do alvo
+    # Determine reference pixel coordinate of the target
     target_pix = tpf_data.get("target_pix")
     if target_pix is None:
-        # Fallback: centro geométrico da matriz de pixels
+        # Fallback: geometric center of the pixel stamp
         ny, nx = flux.shape[1:]
         target_pix = (nx / 2.0 - 0.5, ny / 2.0 - 0.5)
 
-    # Calcula imagens de diferença
+    # Calculate difference images
     i_out, i_in, i_diff, sigma_diff = calculate_difference_image(
         time=time,
         flux=flux,
@@ -179,7 +179,7 @@ def vet_target_pixel_file(
         duration_days=duration_days
     )
 
-    # Mede deslocamento do centróide
+    # Measure centroid offset
     offset_results = measure_centroid_offset(
         i_diff=i_diff,
         sigma_diff=sigma_diff,
@@ -189,9 +189,9 @@ def vet_target_pixel_file(
     offset_arcsec = offset_results["offset_arcsec"]
     sig_sigma = offset_results["offset_significance_sigma"]
 
-    # Critério de aprovação:
-    # 1. Centróide estritamente dentro da tolerância de pixel/PRF (<= max_allowed_offset_arcsec)
-    # 2. Ou caso marginal próximo ao limite com significância estatística não detectada (< max_significance_sigma)
+    # Approval criteria:
+    # 1. Centroid strictly within pixel/PRF tolerance (<= max_allowed_offset_arcsec)
+    # 2. Or marginal case near threshold with low statistical significance (< max_significance_sigma)
     if offset_arcsec <= max_allowed_offset_arcsec:
         is_on_target = True
     elif offset_arcsec <= 1.5 * max_allowed_offset_arcsec and sig_sigma < max_significance_sigma:

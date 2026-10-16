@@ -1,11 +1,13 @@
-# Handout da Sessão: Astro-Exo 🪐📡
+# Session Handout (Phase 5): Joint Transit + Radial Velocity (RV) Modeling / Handout da Sessão: Astro-Exo 🪐📡
+
+> **English Summary:** Technical session report for Phase 5 of the `Astro-Exo` pipeline, detailing multi-instrument Keplerian Radial Velocity (RV) dynamical modeling coupled with transit geometry to determine true planetary mass ($M_p$), bulk density ($\rho_p$), surface gravity ($\log g_p$), and interior equation-of-state (EOS) classification. In `v1.0.0`, the full suite comprises **73 passing automated tests** across **51 real benchmark systems (306 figures)**.
 
 **Fase 5: Modelagem Conjunta Trânsito + Velocidade Radial (RV) para Determinação de Massa Verdadeira ($M_p$) e Densidade Bulk ($\rho_p$)**
 
 *Data da Sessão: 23 de Setembro de 2026*  
 *Repositório: [github.com/zolhos/Astro-Exo](https://github.com/zolhos/Astro-Exo.git)*  
 *Dispositivo de Execução: Apple MacBook Air M2 (2022) • macOS 26.5 • 8 GB Memória Unificada*  
-*Status do Pipeline: Fases 1, 2, 3, 4 e 5 Concluídas com Sucesso Absoluto • 22 Testes Automatizados Aprovados*
+*Status do Pipeline: Fases 1 a 6 Concluídas com Sucesso Absoluto • 73 Testes Automatizados Aprovados (v1.0.0)*
 
 ---
 

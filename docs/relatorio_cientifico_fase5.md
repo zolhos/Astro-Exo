@@ -1,9 +1,11 @@
-# Relatório Científico Detalhado: Achados da Fase 5 🪐📡
+# Detailed Scientific Report (Phase 5): Joint Transit + RV Findings / Relatório Científico Detalhado: Achados da Fase 5 🪐📡
+
+> **English Summary:** Scientific analysis of Phase 5 joint transit and multi-spectrograph Radial Velocity (HARPS, CORALIE, ESPRESSO) modeling in `Astro-Exo`, demonstrating binary flux de-dilution (`WASP-77b`, $+24.66\%$ depth restoration) and true planetary mass ($M_p$), radius ($R_p$), and bulk density ($\rho_p$) derivation. See [`paper/paper.md`](file:///Users/diegozolhos/Projects/Astro%20Exo%20Planets/paper/paper.md) and [`paper/paper.tex`](file:///Users/diegozolhos/Projects/Astro%20Exo%20Planets/paper/paper.tex) for the full 51-system English manuscripts.
 
 **Projeto:** Astro-Exo  
 **Etapa:** Fase 5 — Modelagem Conjunta Trânsito + Velocidade Radial (RV) para Determinação de Massa Verdadeira ($M_p$), Raio Físico ($R_p$) e Densidade Bulk ($\rho_p$)  
 **Base Observacional:** Satélite TESS (NASA) & Espectrógrafos de Alta Resolução de Solo (HARPS, CORALIE, ESPRESSO)  
-**Amostras Analisadas:** 5 sistemas representativos abrangendo desde Super-Terras/Mundos de Água até Júpiteres Quentes Inflados e Densos  
+**Amostras Analisadas:** 5 sistemas representativos abrangendo desde Super-Terras/Mundos de Água até Júpiteres Quentes Inflados e Densos (expandido para 51 sistemas em `v1.0.0`)  
 **Processamento:** Apple MacBook Air M2 (2022) — Inferência Bayesiana MCMC Conjunta Multi-Instrumento  
 
 ---

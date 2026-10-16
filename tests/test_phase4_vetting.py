@@ -192,6 +192,46 @@ class TestPhase4Vetting(unittest.TestCase):
         self.assertGreater(res_a["probabilities"]["BEB"], 0.40, "Star A matches 2D deficit vector and must have high BEB")
         self.assertLess(res_b["probabilities"]["BEB"], 0.01, "Star B is on opposite side (20 arcsec from deficit) and must have low BEB")
 
+    def test_prf_hessian_symmetry_and_simultaneous_fit(self):
+        """Test 2D PRF Hessian cross-derivative symmetry, positive-definiteness, and simultaneous I_out + Delta I centroiding."""
+        from astro_exo.vetting.prf_fit import gaussian_2d_prf, fit_tess_prf_subpixel
+
+        ny, nx = 11, 11
+        x_grid, y_grid = np.meshgrid(np.arange(nx, dtype=float), np.arange(ny, dtype=float))
+        xy_grid = (x_grid, y_grid)
+        true_x0, true_y0 = 5.18, 4.82
+
+        rng = np.random.default_rng(2026)
+        i_out = gaussian_2d_prf(xy_grid, x0=5.00, y0=5.00, amplitude=15000.0, background=200.0)
+        sigma_out = np.full((ny, nx), 5.0)
+        i_out_noisy = i_out + rng.normal(0.0, 5.0, size=(ny, nx))
+
+        i_diff = gaussian_2d_prf(xy_grid, x0=true_x0, y0=true_y0, amplitude=350.0, background=0.0)
+        sigma_diff = np.full((ny, nx), 2.5)
+        i_diff_noisy = i_diff + rng.normal(0.0, 2.5, size=(ny, nx))
+
+        res = fit_tess_prf_subpixel(
+            i_diff=i_diff_noisy,
+            sigma_diff=sigma_diff,
+            target_catalog_xy=(5.00, 5.00),
+            i_out=i_out_noisy,
+            sigma_out=sigma_out
+        )
+
+        self.assertTrue(res["simultaneous_out_fit"])
+        self.assertAlmostEqual(res["prf_x"], true_x0, delta=0.08)
+        self.assertAlmostEqual(res["prf_y"], true_y0, delta=0.08)
+        self.assertAlmostEqual(res["ref_x"], 5.00, delta=0.05)
+        self.assertAlmostEqual(res["ref_y"], 5.00, delta=0.05)
+
+        hess = res["hessian_2d"]
+        cov = res["cov_2d"]
+        self.assertAlmostEqual(hess[0, 1], hess[1, 0], places=10)
+        self.assertGreater(np.linalg.det(hess), 0.0)
+        self.assertGreater(cov[0, 0], 0.0)
+        self.assertGreater(cov[1, 1], 0.0)
+        self.assertGreater(res["sigma_offset_arcsec"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

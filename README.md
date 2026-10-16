@@ -8,17 +8,17 @@
 [![Paper](https://img.shields.io/badge/Paper-JOSS%2FAAS-orange.svg)](paper/paper.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Tests: 70 passing](https://img.shields.io/badge/tests-70%20passing-brightgreen.svg)](tests/)
+[![Tests: 73 passing](https://img.shields.io/badge/tests-73%20passing-brightgreen.svg)](tests/)
 
 ---
 
 ## 🌐 Interactive Scientific Web Portal
 
-Explore our live interactive exoplanet catalog with all **50 real benchmark exoplanets** and **300 diagnostic figures** at:  
+Explore our live interactive exoplanet catalog with all **50 confirmed benchmark exoplanets + 1 real TPF false-positive control (`TOI-1009.01`)** and **306 diagnostic figures** at:  
 👉 **[https://zolhos.github.io/Astro-Exo/](https://zolhos.github.io/Astro-Exo/)**
 
-* **Filterable Catalog:** Instant filtering across 50 real exoplanet systems (12 Hot Jupiters + 38 Sub-Neptunes and Super-Earths) by planetary regime and validation status.
-* **Full Diagnostic Inspector:** Phase-folded transits with Mandel-Agol & Keplerian $a/R_*$, 7D MCMC corner plots, 2D PRF difference images, Gaia DR3 cone screening fields, TRICERATOPS hypothesis distributions, and authentic Keplerian Doppler RV curves (HARPS-N, HARPS, CORALIE, SOPHIE).
+* **Filterable Catalog:** Instant filtering across 51 real astrophysical systems (12 Hot Jupiters + 38 Sub-Neptunes/Super-Earths + 1 Blended Eclipsing Binary control) by planetary regime and validation status.
+* **Full Diagnostic Inspector:** Phase-folded transits with Mandel-Agol & Keplerian $a/R_*$, 7D MCMC corner plots, 2D PRF difference images, Gaia DR3 cone screening fields, TRICERATOPS hypothesis distributions, and authentic Keplerian Doppler RV curves (HARPS-N, HARPS, CORALIE, SOPHIE, ESPRESSO, HIRES, PFS, NEID).
 * **Interactive Mass-Radius-Density ($\rho_p$) Diagram:** Real-time correlation chart with clickable candidates mapped against theoretical EOS tracks (Zeng et al. 2016).
 
 ---
@@ -74,22 +74,22 @@ Unlike classical 1D transit pipelines that treat photometric points in isolation
 ### 2. Spatial Vetting, Gaia DR3 Dilution & Statistical Validation (Phase 4)
 * **Difference Imaging on Real TPFs:** Subtracts in-transit average from out-of-transit baseline on raw Target Pixel Files with Monte Carlo error propagation.
 * **Sub-Pixel WCS Astrometric Centroiding:** Maps difference flux deficits directly to catalog celestial coordinates (RA/Dec $\to$ sub-pixel coordinates), validating whether the deficit is on-target ($< 0.5$ TESS pixels) or originating from nearby blended eclipsing binaries (BEBs).
-* **Sub-Pixel PRF Fitting:** Fits a 2D analytical Pixel Response Function to the difference flux to localize transit deficits down to sub-arcsecond precision.
-* **Gaia DR3 2.5' Multispectral Screening:** Queries all stars within 2.5 arcmin, derives synthetic TESS magnitudes ($T_{\text{mag}}$) from Gaia $G, BP, RP$ colors (TIC v8), and analytically computes critical magnitude bounds ($\Delta m_{\text{crit}} = -2.5 \log_{10} \delta_{\text{obs}}$) ruling out background blends.
+* **Simultaneous Sub-Pixel PRF Fitting:** Fits a 2D analytical Pixel Response Function simultaneously to out-of-transit ($I_{\text{out}}$) and difference ($\Delta I$) flux images with exact symmetric numerical Hessian covariance inversion.
+* **Gaia DR3 2.5' Multispectral Screening:** Queries all stars within 2.5 arcmin, propagates proper motions from J2016.0 to the TESS epoch, derives synthetic TESS magnitudes ($T_{\text{mag}}$) from Gaia $G, BP, RP$ colors (TIC v8), and analytically computes critical magnitude bounds ($\Delta m_{\text{crit}} = -2.5 \log_{10}[\delta_{\text{obs}}/(1 - \delta_{\text{obs}})]$) ruling out background blends.
 * **Analytical De-dilution (Transit Restoration):** Reverses transit depth attenuation in close binary blends (e.g. WASP-77b at 3.3"), restoring true physical transit depth $\delta_{\text{true}} = \delta_{\text{obs}} / D$ and true radius ratio $(R_p/R_\star)_{\text{true}}$.
-* **TRICERATOPS Statistical Validation:** Computes marginalized posterior probabilities across 6 astrophysical hypotheses (TP, PTP, EB, EBx2P, HEB, BEB), deriving False Positive Probability (FPP < 1%) and Nearby False Positive Probability (NFPP < 0.1%).
+* **Bayesian & TRICERATOPS Statistical Validation:** Provides a fast native analytical `BayesianFalsePositiveEngine` alongside an optional native wrapper for external `triceratops` (Giacalone et al., 2021), evaluating marginalized posterior probabilities across 6 astrophysical hypotheses ($\text{TP}, \text{PTP}, \text{EB}, \text{EB}\times 2\text{P}, \text{HEB}, \text{BEB}$) and deriving $\mathrm{FPP} = 1 - (P_{\text{TP}} + P_{\text{PTP}})$ and $\mathrm{NFPP} = P_{\text{BEB}}$.
 
 ### 3. High-Dimensional Bayesian Modeling (Phase 3)
 * **Kipping (2013) Triangular Parameterization:** Samples unconstrained uniform parameters $(q_1, q_2) \in [0, 1]^2$ mapping directly to physically stable, monotonically decreasing limb-darkening profiles ($u_1 + u_2 < 1$, $u_1 > 0$, $u_1 + 2u_2 > 0$).
-* **Eccentric Orbit Reparameterization:** Samples $h = \sqrt{e}\cos\omega$ and $k = \sqrt{e}\sin\omega$ with uniform disk priors to avoid boundary biases at $e \to 0$.
-* **Empirical Stellar Density Prior:** Integrates Gaia DR3 / spectroscopic density priors ($\rho_*$) into the likelihood to break the classical photo-eccentric degeneracy between orbital eccentricity and transit duration.
-* **Correlated Stellar Noise (GPs):** Integrates stochastically driven Simple Harmonic Oscillator (SHO) kernels via `celerite2` (with exact dense-matrix jitter fallback) to absorb stellar granulation and spot modulation without distorting transit depth.
+* **Eccentric Orbit Reparameterization:** Samples $h = \sqrt{e}\cos\omega$ and $k = \sqrt{e}\sin\omega$ with uniform disk priors ($e = h^2 + k^2 < 0.85^2$) to avoid boundary biases at $e \to 0$.
+* **Empirical Stellar Density Prior:** Integrates Gaia DR3 / spectroscopic density priors ($\rho_*$) into both transit and joint RV likelihoods via Kepler's Third Law.
+* **Correlated Stellar Noise (GPs):** Integrates stochastically driven Simple Harmonic Oscillator (SHO) kernels via `celerite2` (with exact analytical dense-matrix Cholesky fallback) to absorb stellar granulation and spot modulation without distorting transit depth.
 
 ### 4. Multi-Instrument Joint Keplerian Dynamics & Interior Classification (Phase 5)
-* **Multi-Spectrograph Ingestion & Vectorization:** Simultaneous ingestion of Doppler time-series from ground-based spectrographs (**HARPS**, **CORALIE**, **ESPRESSO**, **HIRES**), partitioning independent systemic zero-point velocities ($\gamma_k$) and instrumental jitters ($\sigma_{\text{jit}, k}$).
-* **Analytical Kepler Solver:** High-precision Newton-Raphson Keplerian solver converging in $< 10^{-12}$ precision across circular and eccentric orbits.
+* **Multi-Spectrograph Ingestion & Vectorization:** Simultaneous ingestion of Doppler time-series from ground-based spectrographs (**HARPS**, **CORALIE**, **ESPRESSO**, **HIRES**, **PFS**, **NEID**), partitioning independent systemic zero-point velocities ($\gamma_k$) and instrumental jitters ($\sigma_{\text{jit}, k}$).
+* **Analytical Kepler Solver:** High-precision fourth-order Danby + Newton-Raphson Keplerian solver converging to $< 10^{-14}\,\text{rad}$ precision across circular and high-eccentricity orbits.
 * **True Planetary Mass ($M_p$) & Bulk Density ($\rho_p$):** Couples transit inclination $i$ with Doppler semi-amplitude $K$ to eliminate the $\sin i$ degeneracy, measuring true mass, physical radius, bulk density, surface gravity ($\log g_p$), and escape velocity ($v_{\text{esc}}$).
-* **Internal Structure Classification:** Automatically maps characterized exoplanets onto theoretical equation of state (EOS) composition tracks (Iron core, Earth-like rocky, Water worlds, Sub-Neptunes, Hot Jupiters, Inflated giants) based on high-pressure EOS models (Zeng et al.).
+* **Internal Structure Classification:** Automatically maps characterized exoplanets onto theoretical equation of state (EOS) composition tracks (Iron core, Earth-like rocky, Water worlds, Sub-Neptunes, Hot Jupiters, Inflated giants) based on high-pressure EOS models (Zeng et al. 2016).
 
 ---
 
@@ -160,7 +160,7 @@ Execute all modules across novel, previously unseen targets and output all diagn
 ```bash
 python3 examples/executar_rodada_amostras_ineditas.py
 ```
-This produces the complete suite of 17 individual plots and comprehensive reports in `results/rodada_amostras_ineditas/`.
+This produces the complete suite of 306 individual plots across 51 benchmark systems and comprehensive reports in `results/rodada_amostras_ineditas/`.
 
 ### 3. Interactive Visual Dashboard
 
@@ -225,41 +225,56 @@ print(f"Centroid Offset: {product.vetting.centroid_offset_arcsec:.2f} arcsec ({p
 
 ```
 Astro-Exo/
-├── data/                                      # Curated benchmark datasets & RV archives
+├── data/                                      # Curated 50-planet + 1 FP benchmark & RV archives
+│   ├── consolidated_candidates_50.csv         # Master 51-system benchmark catalog
 │   ├── rv_data/                               # Multi-spectrograph radial velocity datasets
 │   ├── pilot_candidates.csv                   # Historical validation batch
 │   └── nasa_tois_cache.json                   # Offline cache fallback for NASA TAP
-├── docs/                                      # Architectural manuals, handouts & scientific reports
-│   ├── handout_sessao_fase6.md                # Latest session handout & Phase 6 roadmap
-│   ├── handout_sessao_fase5.md                # Joint RV modeling session handout
+├── docs/                                      # Interactive web portal, manuals & reports
+│   ├── index.html                             # Interactive GitHub Pages scientific portal
+│   ├── assets/                                # Consolidated JSON/CSV catalog & 306 figures
+│   ├── handout_sessao_fase6.md                # Phase 6 architecture & delivery report
+│   ├── handout_sessao_fase5.md                # Joint RV modeling technical report
 │   ├── relatorio_cientifico_fase5.md          # Multi-spectrograph physical properties report
-│   └── batch_processing_guide.md             # Batch pipeline operational guide
+│   └── batch_processing_guide.md              # Batch pipeline operational guide
 ├── examples/                                  # Executable scripts and visual demonstrations
-│   ├── executar_rodada_amostras_ineditas.py   # Complete novel-sample execution engine
+│   ├── executar_rodada_amostras_ineditas.py   # Complete 51-target benchmark execution engine
+│   ├── benchmark_real_centroid_vetting.py     # Real TPF centroid benchmark (WASP-126b vs TOI-1009.01)
 │   ├── run_phase5_joint_modeling.py           # Joint Transit + RV modeling runner
 │   └── generate_visual_report.py              # HTML5 interactive visual dashboard
+├── paper/                                     # Dual JOSS & AAS scientific manuscripts
+│   ├── paper.md                               # Condensed JOSS manuscript (~1,100 words)
+│   ├── paper.tex                              # Full AAS / Monograph LaTeX manuscript
+│   └── paper.bib                              # Canonical BibTeX bibliography (100% DOIs)
 ├── results/                                   # Analysis products & diagnostic figures
-│   └── rodada_amostras_ineditas/              # Complete novel-sample validation bundle
+│   └── rodada_amostras_ineditas/              # Complete 51-system validation bundle (306 figures)
 │       ├── catalogo_amostras_ineditas.csv     # Final characterization catalog
 │       ├── resumo_rodada.json                 # Machine-readable output summary
 │       ├── relatorio_completo_rodada_inedita.md # Scientific analytical report
 │       ├── painel_geral_rodada.png            # Multi-panel diagnostic overview
 │       ├── mass_radius_density_diagram.png    # Mass-Radius-Density EOS diagram
 │       └── TIC_*/                             # Individual transit, MCMC, PRF, Gaia & RV plots
-├── src/astro_exo/                             # Core Python package
+├── src/astro_exo/                             # Core Python package (100% English)
 │   ├── ingestion/                             # MAST/TESS client, RV loader, NASA archive TAP
+│   ├── preprocessing/                         # Wotan detrending & transit masking
 │   ├── vetting/                               # Difference imaging, PRF 2D, Gaia DR3, TRICERATOPS
-│   ├── models/                                # Kipping/e-omega transforms, emcee, NUTS, celerite2, joint RV
+│   ├── models/                                # Kipping/h-k transforms, emcee, NUTS, celerite2, joint RV
 │   ├── pipeline/                              # Pipeline runner, BatchProcessor, configs, schemas
 │   ├── smoke.py                               # Diagnostic environment verifier
 │   └── cli.py                                 # Unified CLI entrypoint
-├── tests/                                     # Automated test suite (32 tests passing)
-│   ├── test_all_modules_novel_samples.py      # Complete novel-sample validation test
-│   ├── test_phase5_joint_rv.py                # Keplerian solver & RV likelihood tests
-│   ├── test_phase4_vetting.py                 # Difference imaging & Gaia cone tests
-│   ├── test_phase3_bayesian.py                # MCMC/NUTS sampler tests
+├── tests/                                     # Automated test suite (73 tests passing)
+│   ├── test_cli_v1.py                         # CLI & HTML5 dashboard verification tests
+│   ├── test_all_modules_novel_samples.py      # Complete novel-sample validation tests
+│   ├── test_real_24_rv_datasets.py            # 50-planet catalog & 300-figure integrity tests
+│   ├── test_real_22_new_rv_datasets.py        # Sub-Neptune/Super-Earth RV validation tests
+│   ├── test_real_centroid_benchmark.py        # Real FITS centroid vetting tests
+│   ├── test_transit_model_physics.py          # Transit physical zero-residual tests
+│   ├── test_phase5_joint_rv.py                # Keplerian solver, (h,k) disk & RV MCMC tests
+│   ├── test_phase4_vetting.py                 # Difference imaging, PRF Hessian & Gaia tests
+│   ├── test_phase3_bayesian.py                # Emcee, JAX-NUTS & GP noise tests
 │   ├── test_phase2_real_photometry.py         # FITS & detrending tests
 │   └── test_smoke.py                          # Fast sanity check
+├── RELEASE_NOTES.md                           # Official v1.0.0 release notes
 ├── pyproject.toml                             # Modern packaging configuration (PEP 621)
 ├── CITATION.cff                               # Academic citation metadata
 └── LICENSE                                    # MIT License
@@ -272,7 +287,7 @@ Astro-Exo/
 Execute the automated test suite with standard `unittest` or `pytest`:
 
 ```bash
-# Run all 37 automated tests
+# Run all 73 automated tests
 python3 -m unittest discover tests
 
 # Or run tests individually:

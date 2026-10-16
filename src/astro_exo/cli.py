@@ -129,8 +129,8 @@ def main(argv=None):
         )
         runner = ExoplanetPipelineRunner(target, config)
         product = runner.run()
-        print(f"\n[SUCESSO] Análise concluída para TIC {args.tic}!")
-        print(f"Status Final: {product.disposition}")
+        print(f"\n[SUCCESS] Analysis completed for TIC {args.tic}!")
+        print(f"Final Disposition: {product.disposition}")
         if product.inference and product.inference.rp_rs:
             print(f"Rp/Rs: {product.inference.rp_rs:.4f} ± {product.inference.rp_rs_err:.4f}")
         return 0
@@ -139,7 +139,7 @@ def main(argv=None):
     # Handle: vet
     # -------------------------------------------------------------------------
     elif args.subcommand == "vet":
-        print(f"[VETTING] Iniciando triagem espacial para TIC {args.tic}...")
+        print(f"[VETTING] Starting spatial vetting for TIC {args.tic}...")
         from astro_exo.ingestion.mast_tess import fetch_tess_tpf
         from astro_exo.vetting.difference_img import calculate_difference_image, measure_centroid_offset
         from astro_exo.vetting.gaia import query_gaia_neighbors
@@ -173,12 +173,12 @@ def main(argv=None):
         passed = (offset_arcsec <= 4.0) or (offset_arcsec <= 6.0 and sig_sigma < 3.0)
 
         print("\n========================================================")
-        print("          ASTRO-EXO: RESULTADO DE VETTING ESPACIAL      ")
+        print("          ASTRO-EXO: SPATIAL VETTING REPORT             ")
         print("========================================================")
-        print(f"Offset Astrométrico       : {offset_arcsec:.2f}\"")
-        print(f"Significância Estatística : {sig_sigma:.1f}σ")
+        print(f"Astrometric Offset        : {offset_arcsec:.2f}\"")
+        print(f"Statistical Significance  : {sig_sigma:.1f}σ")
         status = "PASSED" if passed else "REJECTED_FP"
-        print(f"Decisão de Centróide      : {status}")
+        print(f"Centroid Disposition      : {status}")
         print("========================================================")
         return 0
 
@@ -199,7 +199,7 @@ def main(argv=None):
 
         # Demo Mode Fallback
         if args.demo or (not rv_file and not period):
-            print("[JOINT-RV] Executando modo DEMO com o sistema de referência WASP-77b...")
+            print("[JOINT-RV] Running DEMO mode on benchmark reference system WASP-77b...")
             target_name = "WASP-77b"
             repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
             rv_file = os.path.join(repo_root, "data", "rv_data", "wasp77_rv.csv")
@@ -207,18 +207,18 @@ def main(argv=None):
             t0 = 2456200.5
             m_star = 1.00
             r_star = 0.95
-            rp_rs = 0.1324  # Valor de-diluído de Fase 4
+            rp_rs = 0.1324  # De-diluted Phase 4 radius ratio
 
         if not rv_file or not os.path.isfile(rv_file):
-            print(f"[ERRO] Arquivo RV não encontrado: {rv_file}", file=sys.stderr)
+            print(f"[ERROR] RV data file not found: {rv_file}", file=sys.stderr)
             return 1
         if period is None or t0 is None:
-            print("[ERRO] Os parâmetros --period e --t0 são obrigatórios.", file=sys.stderr)
+            print("[ERROR] Both --period and --t0 parameters are required.", file=sys.stderr)
             return 1
 
-        print(f"[JOINT-RV] Carregando observações espectroscópicas de: {rv_file}")
+        print(f"[JOINT-RV] Loading spectroscopic observations from: {rv_file}")
         rv_dataset = load_rv_csv(rv_file)
-        print(f"           {rv_dataset.n_points} pontos observados | Espectrógrafos: {rv_dataset.instrument_names}")
+        print(f"           {rv_dataset.n_points} observed epochs | Spectrographs: {rv_dataset.instrument_names}")
 
         sampler = JointTransitRVSampler(
             rv_dataset=rv_dataset,
@@ -229,23 +229,23 @@ def main(argv=None):
             rp_rs_prior=rp_rs
         )
 
-        print(f"[JOINT-RV] Executando amostragem Bayesiana MCMC ({args.nwalkers} walkers, {args.nsteps} passos)...")
+        print(f"[JOINT-RV] Running Bayesian MCMC sampling ({args.nwalkers} walkers, {args.nsteps} steps)...")
         fit_res = sampler.run_rv_mcmc(nwalkers=args.nwalkers, nburn=args.nburn, nsteps=args.nsteps, random_seed=42)
         phys = fit_res["physical"]
         k_fit = fit_res["parameters"]["k_semiamp"]
 
         print("\n========================================================")
-        print(f"   ASTRO-EXO: PARÂMETROS FÍSICOS & EQUAÇÃO DE ESTADO   ")
+        print(f"   ASTRO-EXO: PHYSICAL PARAMETERS & EQUATION OF STATE   ")
         print("========================================================")
-        print(f"Alvo                     : {target_name}")
+        print(f"Target                   : {target_name}")
         print(f"Semi-amplitude K         : {k_fit['median']:.2f} ± {k_fit['error_plus']:.2f} m/s")
-        print(f"Massa Planetária (Mp)    : {phys['mass_jupiter']:.3f} ± {phys['mass_jupiter_err']:.3f} M_Jup ({phys['mass_earth']:.1f} M_⊕)")
-        print(f"Raio Planetário (Rp)     : {phys['radius_jupiter']:.3f} R_Jup ({phys['radius_earth']:.2f} R_⊕)")
-        print(f"Densidade Média (ρp)     : {phys['density_g_cm3']:.2f} ± {phys.get('density_g_cm3_err', 0.0):.2f} g/cm³")
-        print(f"Gravidade Superfície logg: {phys.get('log_g_cgs', phys.get('logg_cgs', 0.0)):.2f} [cgs]")
-        print(f"Velocidade de Escape vesc: {phys.get('v_esc_kms', phys.get('escape_velocity_km_s', 0.0)):.1f} km/s")
-        print(f"Classificação Estrutura  : {phys['interior_classification']}")
-        print(f"Chi² Reduzido            : {fit_res['reduced_chi2']:.2f}")
+        print(f"Planetary Mass (Mp)      : {phys['mass_jupiter']:.3f} ± {phys['mass_jupiter_err']:.3f} M_Jup ({phys['mass_earth']:.1f} M_⊕)")
+        print(f"Planetary Radius (Rp)    : {phys['radius_jupiter']:.3f} R_Jup ({phys['radius_earth']:.2f} R_⊕)")
+        print(f"Bulk Density (ρp)        : {phys['density_g_cm3']:.2f} ± {phys.get('density_g_cm3_err', 0.0):.2f} g/cm³")
+        print(f"Surface Gravity log g    : {phys.get('log_g_cgs', phys.get('logg_cgs', 0.0)):.2f} [cgs]")
+        print(f"Escape Velocity v_esc    : {phys.get('v_esc_kms', phys.get('escape_velocity_km_s', 0.0)):.1f} km/s")
+        print(f"Interior Classification  : {phys['interior_classification']}")
+        print(f"Reduced Chi²             : {fit_res['reduced_chi2']:.2f}")
         print("========================================================")
 
         os.makedirs(args.outdir, exist_ok=True)
@@ -259,7 +259,7 @@ def main(argv=None):
                 "rms_residuals_ms": fit_res["rms_residuals_ms"]
             }
             json.dump(json_safe, f, indent=2)
-        print(f"[ARTEFATO] Resultados salvos em: {summary_out}")
+        print(f"[ARTIFACT] Results saved to: {summary_out}")
         return 0
 
     # -------------------------------------------------------------------------
@@ -277,10 +277,10 @@ def main(argv=None):
     elif args.subcommand == "dashboard":
         from astro_exo.pipeline.dashboard import build_scientific_dashboard
         out_path = build_scientific_dashboard(results_dir=args.results_dir, output_html_path=args.output)
-        print(f"\n[SUCESSO] Portal & Dashboard Científico Astro-Exo gerado em:")
+        print(f"\n[SUCCESS] Astro-Exo Scientific Web Portal & Dashboard generated at:")
         print(f"          {out_path}")
         if args.open_browser:
-            print("[NAVEGADOR] Abrindo dashboard no navegador padrão...")
+            print("[BROWSER] Opening dashboard in default browser...")
             webbrowser.open(f"file://{out_path}")
         return 0
 
@@ -291,7 +291,7 @@ def main(argv=None):
         from astro_exo.ingestion.nasa_archive import fetch_nasa_tois, export_tois_to_csv
         tois = fetch_nasa_tois(limit=args.limit, force_refresh=args.refresh)
         out_path = export_tois_to_csv(tois, args.output)
-        print(f"[SUCESSO] {len(tois)} candidatos da NASA salvos em: {out_path}")
+        print(f"[SUCCESS] {len(tois)} NASA candidates saved to: {out_path}")
         return 0
 
     # -------------------------------------------------------------------------

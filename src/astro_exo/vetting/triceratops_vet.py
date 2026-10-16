@@ -239,56 +239,76 @@ def run_triceratops_validation(
     neighbors: Optional[List[Dict[str, Any]]] = None,
     contrast_curve_file: Optional[str] = None,
     centroid_vec_arcsec: Optional[Tuple[float, float]] = None,
-    target_coord: Optional[Tuple[float, float]] = None
+    target_coord: Optional[Tuple[float, float]] = None,
+    time_lc: Optional[np.ndarray] = None,
+    flux_lc: Optional[np.ndarray] = None,
+    flux_err_lc: Optional[float] = None,
+    apertures: Optional[np.ndarray] = None
 ) -> Dict[str, Any]:
     """
-    Executes TRICERATOPS statistical validation.
-    If the triceratops package is installed, uses its TRILEGAL simulation interface.
-    Otherwise, uses the integrated BayesianFalsePositiveEngine.
+    Executes statistical validation across competing astrophysical hypotheses.
+    If the external `triceratops` package is installed and folded light-curve arrays
+    are provided, invokes the native TRILEGAL population synthesis interface
+    (Giacalone et al. 2021). Otherwise, executes the analytical Bayesian spatial-photometric
+    validator (`BayesianFalsePositiveEngine`) over {TP, PTP, EB, EBx2P, HEB, BEB} with
+    FPP = 1 - (P_TP + P_PTP) and NFPP = P_BEB.
     """
-    # 1. Check for official triceratops package
-    try:
-        import triceratops.triceratops as tr
+    depth_frac = (depth * 1e-6) if depth > 1.0 else float(depth)
 
-        target = tr.target(ID=tic_id, sectors=sectors)
-        target.search_stars()
-        target.calc_probs(
-            time=None,
-            flux_val=depth,
-            period=period
-        )
+    # 1. Check for external triceratops package when light curve data is supplied
+    if time_lc is not None and flux_lc is not None:
+        try:
+            import triceratops.triceratops as tr
 
-        fpp = float(target.FPP)
-        nfpp = float(target.NFPP)
-        is_validated = (fpp < 0.01) and (nfpp < 1e-3)
+            target = tr.target(ID=tic_id, sectors=sectors)
+            if apertures is not None:
+                target.calc_depths(tdepth=depth_frac, all_ap_pixels=apertures)
+            f_err_0 = float(flux_err_lc) if flux_err_lc is not None else float(np.nanstd(flux_lc))
+            target.calc_probs(
+                time=np.asarray(time_lc, dtype=np.float64),
+                flux_0=np.asarray(flux_lc, dtype=np.float64),
+                flux_err_0=f_err_0,
+                P_orb=float(period),
+                contrast_curve_file=contrast_curve_file
+            )
 
-        probs = {}
-        if hasattr(target, "probs"):
-            probs = {str(k): float(v) for k, v in target.probs.items()}
+            fpp = float(target.FPP)
+            nfpp = float(target.NFPP)
+            is_validated = (fpp < 0.015) and (nfpp < 1e-3)
 
-        return {
-            "fpp": fpp,
-            "nfpp": nfpp,
-            "validated": is_validated,
-            "engine": "triceratops_native",
-            "probabilities": probs
-        }
-    except (ImportError, Exception):
-        # 2. Use BayesianFalsePositiveEngine
-        engine = BayesianFalsePositiveEngine(
-            target_tmag=target_tmag,
-            period_days=period,
-            depth_ppm=depth if depth > 1.0 else depth * 1e6,
-            duration_hours=duration_days * 24.0,
-            rp_rs=rp_rs,
-            impact_parameter_b=impact_parameter_b,
-            centroid_offset_arcsec=centroid_offset_arcsec,
-            centroid_sigma_arcsec=centroid_sigma_arcsec,
-            neighbors=neighbors,
-            centroid_vec_arcsec=centroid_vec_arcsec,
-            target_coord=target_coord
-        )
-        res = engine.calculate_scenario_probabilities()
-        res["engine"] = "bayesian_analytical_engine"
-        res["tic_id"] = tic_id
-        return res
+            probs = {}
+            if hasattr(target, "probs") and hasattr(target.probs, "to_dict"):
+                probs = target.probs.to_dict()
+            elif hasattr(target, "probs") and isinstance(target.probs, dict):
+                probs = {str(k): float(v) for k, v in target.probs.items()}
+
+            return {
+                "fpp": fpp,
+                "nfpp": nfpp,
+                "validated": is_validated,
+                "engine": "triceratops_native",
+                "tic_id": tic_id,
+                "probabilities": probs
+            }
+        except (ImportError, Exception):
+            pass
+
+    # 2. Analytical Bayesian spatial-photometric validator (BayesianFalsePositiveEngine)
+    engine = BayesianFalsePositiveEngine(
+        target_tmag=target_tmag,
+        period_days=period,
+        depth_ppm=depth if depth > 1.0 else depth * 1e6,
+        duration_hours=duration_days * 24.0,
+        rp_rs=rp_rs,
+        impact_parameter_b=impact_parameter_b,
+        centroid_offset_arcsec=centroid_offset_arcsec,
+        centroid_sigma_arcsec=centroid_sigma_arcsec,
+        neighbors=neighbors,
+        centroid_vec_arcsec=centroid_vec_arcsec,
+        target_coord=target_coord
+    )
+    res = engine.calculate_scenario_probabilities()
+    res["engine"] = "bayesian_analytical_engine"
+    res["tic_id"] = tic_id
+    return res
+

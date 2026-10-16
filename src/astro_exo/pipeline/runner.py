@@ -187,13 +187,26 @@ class ExoplanetPipelineRunner:
                 summary = "fallback"
 
         rhat_max = None
+        gp_active = bool(self.config.enable_gp)
+        gp_model_inst = None
+        sigma_gp_val = None
+        rho_gp_val = None
+        if gp_active:
+            from astro_exo.models.gp_noise import CeleriteGPNoiseModel
+            gp_model_inst = CeleriteGPNoiseModel(time=t_fit, yerr=e_fit, transit_duration=dur_days)
+            sigma_gp_val = float(np.nanstd(f_fit)) if len(f_fit) > 1 else 0.0005
+            rho_gp_val = max(2.5 * dur_days, 0.25)
+
         if self.config.sampler_backend != "jax_nuts" or summary == "fallback":
             fitter = EmceeTransitFitter(
                 time=t_fit,
                 flux=f_fit,
                 flux_err=e_fit,
                 period=period,
-                t0_expected=t0
+                t0_expected=t0,
+                gp_model=gp_model_inst,
+                sigma_gp=sigma_gp_val,
+                rho_gp=rho_gp_val
             )
             fitter.run_mcmc(
                 nwalkers=self.config.mcmc_walkers,
@@ -249,7 +262,8 @@ class ExoplanetPipelineRunner:
             limb_dark_q1=q1_med,
             limb_dark_q2=q2_med,
             stellar_density_g_cm3=rho_star,
-            gelman_rubin_rhat_max=rhat_max
+            gelman_rubin_rhat_max=rhat_max,
+            gp_enabled=gp_active
         )
 
         # 5. Dilution Screening & TRICERATOPS Statistical Validation

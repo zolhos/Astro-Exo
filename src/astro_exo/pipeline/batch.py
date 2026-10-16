@@ -51,18 +51,21 @@ class BatchProcessor:
         self,
         config: Optional[PipelineConfig] = None,
         mode: str = "mock",
-        output_dir: str = "results/batch_run"
+        output_dir: str = "results/batch_run",
+        input_path: Optional[str] = None
     ):
         self.config = config or PipelineConfig(output_dir=output_dir)
         self.mode = mode.lower()
         self.output_dir = output_dir
+        self.input_path = input_path
+        self.results: List[BatchTargetResult] = []
         os.makedirs(self.output_dir, exist_ok=True)
 
     @staticmethod
     def load_targets(filepath: str) -> List[Dict[str, Any]]:
         """Parses targets from a CSV or JSON candidate catalog."""
         if not os.path.exists(filepath):
-            raise FileNotFoundError(f"Arquivo de candidatos não encontrado: {filepath}")
+            raise FileNotFoundError(f"Candidate catalog file not found: {filepath}")
 
         targets = []
         if filepath.endswith(".json"):
@@ -103,10 +106,10 @@ class BatchProcessor:
         depth_ppm = target_dict.get("depth_ppm", 5000.0)
         depth_frac = depth_ppm / 1e6
 
-        # Cenário especial: Alvo marcado como Falso Positivo (BEB)
+        # Special scenario: Target flagged as False Positive (BEB)
         is_simulated_fp = (target_dict.get("expected_disp") == "FP") or ("BEB" in name)
 
-        # 1. Simula TPF 7x7 com janela dinâmica adaptada à duração do trânsito
+        # 1. Simulate 7x7 TPF with dynamic window adapted to transit duration
         n_cadences = 100
         ny, nx = 7, 7
         half_window = max(0.25, 2.0 * dur_d)
@@ -120,11 +123,11 @@ class BatchProcessor:
         target_cat_pos = (3.0, 3.0)
 
         if is_simulated_fp:
-            # Em um BEB, o eclipse ocorre em um pixel deslocado (ex: vizinho contaminante em 1, 5)
+            # In a BEB, the eclipse occurs on an offset background pixel (e.g. contaminant at 1, 5)
             flux_tpf[in_transit, 1, 5] -= 400.0
             flux_tpf[:, 3, 3] += 5000.0
         else:
-            # Em um planeta real, o eclipse ocorre exatamente no pixel central do alvo
+            # In a genuine planet, the transit deficit occurs on the central target pixel
             flux_tpf[in_transit, 3, 3] -= 2000.0 * depth_frac * 5.0
             flux_tpf[:, 3, 3] += 5000.0
 
@@ -140,7 +143,7 @@ class BatchProcessor:
         offset_sigma = cen_res["offset_significance_sigma"]
         passed_vetting = (offset_sigma < 3.0) and (offset_arcsec < 3.0)
 
-        # 2. Triagem analítica de vizinhos Gaia
+        # 2. Analytical Gaia neighbor screening
         mock_neighbors = [
             {"source_id": tic_id * 10 + 1, "phot_g_mean_mag": 15.5},
             {"source_id": tic_id * 10 + 2, "phot_g_mean_mag": 16.8},
@@ -153,7 +156,7 @@ class BatchProcessor:
         )
         ruled_out = sum(1 for n in vetted_nb if n["ruled_out"])
 
-        # 3. Propriedades Físicas
+        # 3. Physical properties
         a_rs = 10.0
         rho_star = compute_stellar_density(period, a_rs)
 
@@ -232,15 +235,22 @@ class BatchProcessor:
             error_message=None
         )
 
+    def run(self, filepath: Optional[str] = None) -> List[BatchTargetResult]:
+        """Alias for process_catalog using either the provided filepath or self.input_path."""
+        target_path = filepath or self.input_path
+        if not target_path:
+            raise ValueError("A catalog filepath must be provided to process_catalog() or BatchProcessor(input_path=...).")
+        return self.process_catalog(target_path)
+
     def process_catalog(self, filepath: str) -> List[BatchTargetResult]:
         """Executes the batch processing pipeline across all targets in the catalog."""
         targets = self.load_targets(filepath)
         n_total = len(targets)
 
         print("=" * 76)
-        print(f"   ASTRO-EXO: PROCESSAMENTO EM LOTE ({n_total} ALVOS PILOTO)")
-        print(f"   Catálogo: {os.path.basename(filepath)} | Modo: {self.mode.upper()}")
-        print(f"   Diretório de Saída: {self.output_dir}")
+        print(f"   ASTRO-EXO: BATCH PROCESSING ({n_total} TARGETS)")
+        print(f"   Catalog: {os.path.basename(filepath)} | Mode: {self.mode.upper()}")
+        print(f"   Output Directory: {self.output_dir}")
         print("=" * 76)
 
         results: List[BatchTargetResult] = []
@@ -254,7 +264,7 @@ class BatchProcessor:
             name = target_info.get("name", f"TIC-{tic}")
             toi = target_info.get("toi", "NA")
             safe_toi = str(toi).replace(".", "_").replace("/", "_").replace("\\", "_")
-            print(f"[{idx}/{n_total}] Processando {name} (TIC {tic})...", end=" ", flush=True)
+            print(f"[{idx}/{n_total}] Processing {name} (TIC {tic})...", end=" ", flush=True)
 
             try:
                 if self.mode == "live":
@@ -266,7 +276,7 @@ class BatchProcessor:
                 icon = "✓" if res.status == "PASSED" else "⚠"
                 print(f"{icon} {res.status} [offset={res.centroid_offset_arcsec}\", {res.elapsed_sec:.2f}s]")
 
-                # Salva resultado individual em subdiretório de alvos e na raiz para compatibilidade
+                # Save individual result in targets/ subdirectory and root output_dir for compatibility
                 target_json_data = asdict(res)
                 detailed_target_path = os.path.join(targets_dir, f"TIC_{tic}_TOI_{safe_toi}.json")
                 with open(detailed_target_path, "w", encoding="utf-8") as f_det:
@@ -277,7 +287,7 @@ class BatchProcessor:
                     json.dump(target_json_data, f_single, indent=2)
 
             except Exception as e:
-                print(f"✗ FALHA: {type(e).__name__}: {e}")
+                print(f"✗ FAILED: {type(e).__name__}: {e}")
                 fail_res = BatchTargetResult(
                     tic_id=tic,
                     name=name,
@@ -300,11 +310,12 @@ class BatchProcessor:
                 results.append(fail_res)
 
         t_batch_total = time.perf_counter() - t_batch_start
+        self.results = results
 
-        # Gera relatórios e metadados consolidados
+        # Generate consolidated summaries and provenance metadata
         self._export_summaries(results, filepath, t_batch_total)
 
-        # Imprime sumário final
+        # Print final summary table
         self._print_batch_summary(results, t_batch_total)
 
         return results
@@ -314,7 +325,7 @@ class BatchProcessor:
         import hashlib
         from datetime import datetime, timezone
 
-        # 1. CSV consolidado
+        # 1. Consolidated CSV
         csv_path = os.path.join(self.output_dir, "batch_summary.csv")
         fieldnames = [
             "tic_id", "name", "toi", "sector", "period_days", "t0_bjd",
@@ -329,12 +340,12 @@ class BatchProcessor:
             for r in results:
                 writer.writerow(asdict(r))
 
-        # 2. JSON consolidado
+        # 2. Consolidated JSON
         json_path = os.path.join(self.output_dir, "batch_summary.json")
         with open(json_path, "w", encoding="utf-8") as f_json:
             json.dump([asdict(r) for r in results], f_json, indent=2)
 
-        # 3. Metadados de Execução e Rastreabilidade (Provenance)
+        # 3. Provenance and Execution Metadata
         sha256 = ""
         if catalog_path and os.path.exists(catalog_path):
             with open(catalog_path, "rb") as f_in:
@@ -396,18 +407,19 @@ class BatchProcessor:
         n_failed = sum(1 for r in results if r.status == "FAILED")
 
         print("\n" + "=" * 76)
-        print("                  RESUMO DO PROCESSAMENTO EM LOTE")
+        print("                  BATCH PROCESSING SUMMARY")
         print("=" * 76)
-        print(f"{'TIC ID':<12} {'NOME':<16} {'PERÍODO':<10} {'STATUS':<14} {'OFFSET':<10} {'TEMPO'}")
+        print(f"{'TIC ID':<12} {'NAME':<16} {'PERIOD':<10} {'STATUS':<14} {'OFFSET':<10} {'TIME'}")
         print("-" * 76)
         for r in results:
             offset_str = f"{r.centroid_offset_arcsec:.2f}\"" if r.centroid_offset_arcsec >= 0 else "N/A"
             print(f"{r.tic_id:<12} {r.name[:15]:<16} {r.period_days:<10.3f} {r.status:<14} {offset_str:<10} {r.elapsed_sec:.2f}s")
         print("-" * 76)
-        print(f"Total de Alvos Processados : {n_total}")
-        print(f"Candidatos Validados       : {n_passed} (Vetting Aprovado)")
-        print(f"Falsos Positivos Descartados: {n_rejected} (BEB / Offset Detectado)")
-        print(f"Erros de Execução          : {n_failed}")
-        print(f"Tempo Total do Lote        : {total_time:.2f} segundos")
-        print(f"Arquivos Gerados em        : {self.output_dir}")
+        print(f"Total Targets Processed    : {n_total}")
+        print(f"Validated Candidates       : {n_passed} (Spatial Vetting Passed)")
+        print(f"Rejected False Positives   : {n_rejected} (BEB / Centroid Offset Detected)")
+        print(f"Execution Errors           : {n_failed}")
+        print(f"Total Batch Wall Time      : {total_time:.2f} seconds")
+        print(f"Artifacts Generated in     : {self.output_dir}")
         print("=" * 76)
+

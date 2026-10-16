@@ -105,16 +105,16 @@ class MASTDuplicationChecker:
         except Exception as err:
             notes.append(f"STScI Duplication API query notice: {err}")
 
-        # Avaliação de risco TAC
+        # TAC risk evaluation
         if has_proprietary:
             risk = "ACTIVE_PROPRIETARY_CONFLICT"
-            notes.append("ALERTA TAC: Alvo sob período de acesso exclusivo (Exclusive Access Period). Re-observação proibida sem anuência.")
+            notes.append("TAC ALERT: Target under active Exclusive Access Period. Re-observation prohibited without approval.")
         elif len(records) > 0:
             risk = "ARCHIVE_EXISTS_PUBLIC"
-            notes.append(f"PATRIMÔNIO ARQUIVAL ENCONTRADO: {len(records)} programa(s) JWST no acervo. Dados de alta SNR disponíveis.")
+            notes.append(f"ARCHIVAL HERITAGE FOUND: {len(records)} JWST program(s) in archive. High-SNR data publicly available.")
         else:
             risk = "CLEAN"
-            notes.append("Nenhuma sobreposição instrumental detectada no catálogo de propostas JWST.")
+            notes.append("No instrumental overlap detected in JWST proposal catalog.")
 
         return DuplicationReport(
             has_duplication=len(records) > 0,

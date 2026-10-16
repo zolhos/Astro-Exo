@@ -50,6 +50,7 @@ class TransitInferenceResult:
     stellar_density_g_cm3: float
     reduced_chi2: Optional[float] = None
     gelman_rubin_rhat_max: Optional[float] = None
+    gp_enabled: bool = False
 
 
 @dataclass

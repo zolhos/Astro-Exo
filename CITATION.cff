@@ -3,7 +3,6 @@ message: "If you use this software in your astrophysical research, please cite i
 authors:
   - family-names: "Zolhos"
     given-names: "Diego"
-    orcid: "https://orcid.org/0009-0000-0000-0000"
 title: "Astro-Exo: High-Precision Bayesian Inference and Spatial Vetting Pipeline for Exoplanet Discovery"
 version: 1.0.0
 date-released: 2026-09-24

@@ -71,7 +71,7 @@ def query_tess_observations(
         res = json.loads(resp.read().decode("utf-8"))
 
     if res.get("status") != "COMPLETE":
-        print(f"[MAST AVISO] Status da consulta: {res.get('status')}")
+        print(f"[MAST WARNING] Query status: {res.get('status')}")
         return []
 
     return res.get("data", [])
@@ -87,11 +87,11 @@ def resolve_tess_download_urls(
     """
     obs_list = query_tess_observations(tic_id, sector=sector)
     if not obs_list:
-        raise FileNotFoundError(f"Nenhuma observação TESS encontrada no MAST para TIC {tic_id} (setor={sector})")
+        raise FileNotFoundError(f"No TESS observations found in MAST for TIC {tic_id} (sector={sector})")
 
-    # Filtra por autor de preferência (ex: SPOC)
+    # Filter by preferred provenance author (e.g., SPOC)
     spoc_obs = [o for o in obs_list if o.get("provenance_name") == author_preference]
-    # Prioriza cadência padrão de 2 minutos (-s_lc.fits) em relação a fast-cadence
+    # Prioritize standard 2-minute cadence (-s_lc.fits) over fast-cadence
     std_spoc_obs = [o for o in spoc_obs if "-s_lc.fits" in o.get("dataURL", "")]
     
     if std_spoc_obs:
@@ -104,8 +104,7 @@ def resolve_tess_download_urls(
     lc_data_url = target_obs.get("dataURL", "")
     sec_num = target_obs.get("sequence_number")
 
-    # A URL direta para o TPF correspondente segue a nomenclatura SPOC
-    # Ex: ..._lc.fits -> ..._tp.fits
+    # Direct URL for corresponding TPF follows SPOC naming convention (..._lc.fits -> ..._tp.fits)
     tpf_data_url = lc_data_url.replace("_lc.fits", "_tp.fits")
 
     lc_http_url = f"{MAST_DOWNLOAD_URL}?uri={lc_data_url}"
@@ -135,10 +134,10 @@ def download_fits_file(
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 
     if use_cache and os.path.exists(output_path) and os.path.getsize(output_path) > 10000:
-        print(f"[CACHE FOTOMÉTRICO] Reutilizando arquivo FITS local: {os.path.basename(output_path)} ({os.path.getsize(output_path) / 1024:.1f} KB)")
+        print(f"[PHOTOMETRY CACHE] Reusing local FITS file: {os.path.basename(output_path)} ({os.path.getsize(output_path) / 1024:.1f} KB)")
         return output_path
 
-    print(f"[MAST DOWNLOAD] Baixando FITS de: {url[:70]}...")
+    print(f"[MAST DOWNLOAD] Downloading FITS from: {url[:70]}...")
     ctx = ssl._create_unverified_context()
     req = urllib.request.Request(url, headers={"User-Agent": "AstroExo/0.1"})
 
@@ -151,7 +150,7 @@ def download_fits_file(
 
     dt = time.perf_counter() - t0
     size_mb = len(content) / (1024 * 1024)
-    print(f"[MAST SUCESSO] {os.path.basename(output_path)} salvo ({size_mb:.2f} MB em {dt:.2f}s - {size_mb/dt:.2f} MB/s)")
+    print(f"[MAST SUCCESS] {os.path.basename(output_path)} saved ({size_mb:.2f} MB in {dt:.2f}s - {size_mb/dt:.2f} MB/s)")
     return output_path
 
 
@@ -183,7 +182,7 @@ def fetch_tess_photometry(
     prod_type = "lc" if product.lower() in ["lc", "lightcurve"] else "tp"
     tic_folder = os.path.join(cache_dir, f"TIC_{tic_id}")
 
-    # 1. Verifica cache local ANTES de qualquer requisição de rede ao MAST
+    # 1. Check local cache BEFORE any network request to MAST
     if os.path.isdir(tic_folder):
         if sector is not None:
             candidate_names = [
@@ -194,7 +193,7 @@ def fetch_tess_photometry(
             for c_name in candidate_names:
                 c_path = os.path.join(tic_folder, c_name)
                 if os.path.isfile(c_path) and os.path.getsize(c_path) > 10000:
-                    print(f"[CACHE FOTOMÉTRICO] Reutilizando arquivo FITS local: {os.path.basename(c_path)} ({os.path.getsize(c_path) / 1024:.1f} KB)")
+                    print(f"[PHOTOMETRY CACHE] Reusing local FITS file: {os.path.basename(c_path)} ({os.path.getsize(c_path) / 1024:.1f} KB)")
                     return c_path
         else:
             matches = [
@@ -204,10 +203,10 @@ def fetch_tess_photometry(
             for m_name in matches:
                 m_path = os.path.join(tic_folder, m_name)
                 if os.path.isfile(m_path) and os.path.getsize(m_path) > 10000:
-                    print(f"[CACHE FOTOMÉTRICO] Reutilizando arquivo FITS local: {os.path.basename(m_path)} ({os.path.getsize(m_path) / 1024:.1f} KB)")
+                    print(f"[PHOTOMETRY CACHE] Reusing local FITS file: {os.path.basename(m_path)} ({os.path.getsize(m_path) / 1024:.1f} KB)")
                     return m_path
 
-    # 2. Se não encontrado em cache local, consulta MAST via API REST e baixa
+    # 2. If not found in local cache, query MAST via REST API and download
     resolved = resolve_tess_download_urls(tic_id, sector=sector)
     sec = resolved["sector"]
 

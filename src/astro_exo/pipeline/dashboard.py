@@ -72,34 +72,34 @@ def build_scientific_dashboard(
     """
     results_dir = os.path.abspath(results_dir)
     if not os.path.isdir(results_dir):
-        raise FileNotFoundError(f"Resultados não encontrados no diretório: {results_dir}")
+        raise FileNotFoundError(f"Results not found in directory: {results_dir}")
 
     if not output_html_path:
         output_html_path = os.path.join(results_dir, "dashboard_astro_exo.html")
     else:
         output_html_path = os.path.abspath(output_html_path)
 
-    # 1. Carregar metadados e resumos
+    # 1. Load metadata and summary catalogs
     resumo_json_path = os.path.join(results_dir, "resumo_rodada.json")
     catalogo_csv_path = os.path.join(results_dir, "catalogo_amostras_ineditas.csv")
 
     summary_data = _load_json_safe(resumo_json_path) or {}
     catalog_data = _load_csv_safe(catalogo_csv_path)
 
-    # 2. Localizar e codificar figuras gerais
+    # 2. Locate and base64-encode general figures
     painel_geral_path = os.path.join(results_dir, "painel_geral_rodada.png")
     mr_diagram_path = os.path.join(results_dir, "mass_radius_density_diagram.png")
 
     painel_geral_b64 = _image_to_base64(painel_geral_path)
     mr_diagram_b64 = _image_to_base64(mr_diagram_path)
 
-    # 3. Descobrir subdiretórios de alvos individuais (TIC_*)
+    # 3. Discover individual target subdirectories (TIC_*)
     target_folders = sorted(glob.glob(os.path.join(results_dir, "TIC_*")))
     targets_detail = []
 
     for folder in target_folders:
         folder_name = os.path.basename(folder)
-        # Buscar figuras individuais
+        # Load individual diagnostic figures
         figures = {
             "transit_fit": _image_to_base64(os.path.join(folder, "transit_fit.png")),
             "corner_mcmc": _image_to_base64(os.path.join(folder, "corner_mcmc.png")),
@@ -113,21 +113,21 @@ def build_scientific_dashboard(
             "figures": figures
         })
 
-    # Estatísticas consolidadas
+    # Consolidated statistics
     n_targets = len(catalog_data) if catalog_data else len(targets_detail)
     n_passed = sum(1 for row in catalog_data if "PASSED" in row.get("status", "").upper())
     n_rejected = sum(1 for row in catalog_data if "REJECTED" in row.get("status", "").upper() or "FP" in row.get("status", "").upper())
 
-    # Serializar catálogo para JSON embutido
+    # Serialize catalog to embedded JSON
     catalog_json_str = json.dumps(catalog_data, ensure_ascii=False)
     targets_detail_json_str = json.dumps(targets_detail, ensure_ascii=False)
 
     html_content = f"""<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Astro-Exo v{__version__} • Portal & Dashboard Científico</title>
+  <title>Astro-Exo v{__version__} • Scientific Portal & Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -171,7 +171,7 @@ def build_scientific_dashboard(
           <div class="flex items-center gap-2">
             <h1 class="text-xl font-bold tracking-tight text-white">Astro-Exo</h1>
             <span class="px-2 py-0.5 text-xs font-semibold rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-mono">v{__version__}</span>
-            <span class="px-2 py-0.5 text-xs font-medium rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Produção</span>
+            <span class="px-2 py-0.5 text-xs font-medium rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Production</span>
           </div>
           <p class="text-xs text-slate-400">Bayesian Inference • Spatial Sub-Pixel Vetting • Joint Doppler Radial Velocity</p>
         </div>
@@ -179,12 +179,12 @@ def build_scientific_dashboard(
 
       <div class="flex items-center gap-4 text-sm">
         <div class="hidden sm:flex items-center gap-6 text-slate-300">
-          <div><span class="text-slate-500 text-xs block">Alvos Analisados</span><strong class="text-white text-base">{n_targets}</strong></div>
-          <div class="border-l border-slate-700 pl-4"><span class="text-slate-500 text-xs block">Validados</span><strong class="text-emerald-400 text-base">{n_passed}</strong></div>
-          <div class="border-l border-slate-700 pl-4"><span class="text-slate-500 text-xs block">Falsos Positivos</span><strong class="text-rose-400 text-base">{n_rejected}</strong></div>
+          <div><span class="text-slate-500 text-xs block">Targets Analyzed</span><strong class="text-white text-base">{n_targets}</strong></div>
+          <div class="border-l border-slate-700 pl-4"><span class="text-slate-500 text-xs block">Validated</span><strong class="text-emerald-400 text-base">{n_passed}</strong></div>
+          <div class="border-l border-slate-700 pl-4"><span class="text-slate-500 text-xs block">False Positives</span><strong class="text-rose-400 text-base">{n_rejected}</strong></div>
         </div>
         <button onclick="exportCSV()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-2 transition">
-          <i class="fa-solid fa-download"></i> Exportar CSV
+          <i class="fa-solid fa-download"></i> Export CSV
         </button>
       </div>
     </div>
@@ -197,52 +197,52 @@ def build_scientific_dashboard(
     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
       <div class="glass-card p-5 glow-cyan">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>Amostras Inéditas</span>
+          <span>Benchmark Targets</span>
           <i class="fa-solid fa-satellite-dish text-cyan-400"></i>
         </div>
         <div class="text-3xl font-extrabold text-white mt-2">{n_targets}</div>
-        <div class="text-xs text-slate-400 mt-1">Ingestão de alta resolução TESS & RV</div>
+        <div class="text-xs text-slate-400 mt-1">High-resolution TESS & RV ingestion</div>
       </div>
 
       <div class="glass-card p-5 glow-emerald">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>Planetas Confirmados</span>
+          <span>Confirmed Planets</span>
           <i class="fa-solid fa-circle-check text-emerald-400"></i>
         </div>
         <div class="text-3xl font-extrabold text-emerald-400 mt-2">{n_passed}</div>
-        <div class="text-xs text-slate-400 mt-1">Offset sub-pixel < 1σ & FPP < 0.1%</div>
+        <div class="text-xs text-slate-400 mt-1">Sub-pixel offset < 1σ & FPP < 0.1%</div>
       </div>
 
       <div class="glass-card p-5">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>BEBs Descartadas</span>
+          <span>Rejected BEBs</span>
           <i class="fa-solid fa-ban text-rose-400"></i>
         </div>
         <div class="text-3xl font-extrabold text-rose-400 mt-2">{n_rejected}</div>
-        <div class="text-xs text-slate-400 mt-1">Desvio espacial comprovado (> 10σ)</div>
+        <div class="text-xs text-slate-400 mt-1">Verified spatial centroid shift (> 10σ)</div>
       </div>
 
       <div class="glass-card p-5">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-400 flex items-center justify-between">
-          <span>Precisão Astrométrica</span>
+          <span>Astrometric Precision</span>
           <i class="fa-solid fa-crosshairs text-amber-400"></i>
         </div>
         <div class="text-3xl font-extrabold text-amber-400 mt-2">0.14"</div>
-        <div class="text-xs text-slate-400 mt-1">Ajuste PRF 2D bidimensional</div>
+        <div class="text-xs text-slate-400 mt-1">2D Sub-Pixel PRF Centroiding</div>
       </div>
     </div>
 
-    <!-- Tabela Interativa de Candidatos -->
+    <!-- Interactive Candidate Table -->
     <div class="glass-card p-6">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
         <div>
           <h2 class="text-lg font-bold text-white flex items-center gap-2">
-            <i class="fa-solid fa-table-list text-cyan-400"></i> Catálogo Físico e Status de Vetting
+            <i class="fa-solid fa-table-list text-cyan-400"></i> Physical Catalog & Vetting Status / Catálogo Físico e Status de Vetting
           </h2>
-          <p class="text-xs text-slate-400">Selecione qualquer alvo para inspecionar os gráficos diagnósticos e posteriors MCMC em alta resolução.</p>
+          <p class="text-xs text-slate-400">Select any target to inspect high-resolution diagnostic plots and MCMC posteriors.</p>
         </div>
         <div class="flex items-center gap-2">
-          <input type="text" id="searchInput" oninput="filterTable()" placeholder="Buscar alvo, TIC ou regime..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+          <input type="text" id="searchInput" oninput="filterTable()" placeholder="Search target, TIC or regime..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
         </div>
       </div>
 
@@ -250,19 +250,19 @@ def build_scientific_dashboard(
         <table class="w-full text-left text-xs text-slate-300">
           <thead class="bg-slate-900/80 uppercase text-[11px] font-semibold text-slate-400 border-b border-slate-800">
             <tr>
-              <th class="py-3 px-4">Alvo</th>
+              <th class="py-3 px-4">Target</th>
               <th class="py-3 px-4">TIC ID</th>
-              <th class="py-3 px-4">Período (d)</th>
-              <th class="py-3 px-4">Raio (R<sub>⊕</sub>)</th>
-              <th class="py-3 px-4">Massa (M<sub>⊕</sub>)</th>
-              <th class="py-3 px-4">Densidade (g/cm³)</th>
-              <th class="py-3 px-4">Offset PRF</th>
-              <th class="py-3 px-4">Status Vetting</th>
-              <th class="py-3 px-4 text-center">Diagnósticos</th>
+              <th class="py-3 px-4">Period (d)</th>
+              <th class="py-3 px-4">Radius (R<sub>⊕</sub>)</th>
+              <th class="py-3 px-4">Mass (M<sub>⊕</sub>)</th>
+              <th class="py-3 px-4">Density (g/cm³)</th>
+              <th class="py-3 px-4">PRF Offset</th>
+              <th class="py-3 px-4">Vetting Status</th>
+              <th class="py-3 px-4 text-center">Diagnostics</th>
             </tr>
           </thead>
           <tbody id="catalogTableBody" class="divide-y divide-slate-800/60 font-mono">
-            <!-- Linhas inseridas via JavaScript -->
+            <!-- Rows injected via JavaScript -->
           </tbody>
         </table>
       </div>

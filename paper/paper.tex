@@ -1,4 +1,4 @@
-\documentclass[twocolumn,trackchanges]{aastex631}
+\documentclass[twocolumn]{aastex631}
 
 \usepackage{amsmath}
 \usepackage{amssymb}
@@ -12,21 +12,21 @@
 \newcommand\latex{La\TeX}
 \newcommand{\astroexo}{\texttt{Astro-Exo}}
 
-\shorttitle{\astroexo: Bayesian Transit Modeling \& Vetting Pipeline}
-\shortauthors{Zolhos et al.}
+\shorttitle{\astroexo: Bayesian Transit Modeling, Sub-Pixel Vetting \& Joint RV Pipeline}
+\shortauthors{Zolhos}
 
 \begin{document}
 
-\title{\astroexo: An End-to-End Bayesian Vetting, Transit Modeling, and Multi-Instrument Radial Velocity Pipeline for Exoplanet Validation}
+\title{\astroexo: An End-to-End Bayesian Transit Inference, Sub-Pixel Astrometric Vetting, and Multi-Instrument Radial Velocity Pipeline for Exoplanet Validation}
 
 \correspondingauthor{Diego Zolhos}
 \email{diegozolhos@gmail.com}
 
-\author[0009-0000-0000-0000]{Diego Zolhos}
-\affiliation{Astro-Exo Research Initiative \& Independent Computational Astrophysics}
+\author{Diego Zolhos}
+\affiliation{Independent Astrophysics \& Computational Science Researcher, Brazil}
 
 \begin{abstract}
-We present \astroexo, an open-source, production-grade computational framework engineered for the comprehensive Bayesian modeling, astrometric vetting, and joint spectroscopic validation of transiting exoplanet candidates. Designed to bridge the operational gap between photometric alert catalogs (e.g., from the Transiting Exoplanet Survey Satellite, TESS) and definitive physical characterization, \astroexo\ unifies Mandel \& Agol analytical transit synthesis parameterized under uninformative triangular limb-darkening priors $(q_1, q_2)$, sub-pixel Target Pixel File (TPF) difference imaging, Gaia DR3 critical contamination screening, TRICERATOPS statistical false-positive probability (FPP) evaluation, and multi-instrument Keplerian radial velocity (RV) modeling. Across a benchmark validation catalog of 28 planetary candidates, the pipeline consistently characterizes gas giants and resonant multi-planet sub-Neptune systems with high precision, while decisively rejecting astrophysical contaminants, such as the blended eclipsing binary TOI-1002.01 with a $181.9\sigma$ centroid offset. The software provides an ergonomic command-line interface, GPU-accelerated sampling, an interactive web portal for open-science dissemination, and an automated continuous integration suite conforming to FAIR data principles.
+We present \astroexo\ (\texttt{v1.0.0}), an open-source, publication-grade computational framework engineered for end-to-end Bayesian transit inference, sub-pixel astrometric centroid vetting, Gaia DR3 flux de-dilution, and joint multi-instrument radial velocity (RV) characterization of transiting exoplanets. Designed to bridge the operational gap between wide-field photometric alert catalogs from the Transiting Exoplanet Survey Satellite \citep[TESS;][]{Ricker2015} and definitive physical characterization, \astroexo\ unifies analytical \citet{MandelAgol2002} and differentiable \texttt{JAX}/\texttt{NumPyro} transit synthesis parameterized under uninformative \citet{Kipping2013} triangular limb-darkening priors $(q_1, q_2)$, simultaneous out-of-transit and difference-image 2D Pixel Response Function (PRF) centroiding with exact symmetric numerical Hessian covariance inversion, Gaia DR3 proper-motion-propagated contamination screening, Bayesian false-positive probability (FPP) evaluation across six astrophysical scenarios, and multi-instrument Keplerian Doppler modeling. Across a comprehensive empirical benchmark of 51 real astrophysical systems---comprising 50 confirmed exoplanets (12 hot Jupiters and 38 sub-Neptunes/super-Earths) and 1 real TESS Target Pixel File (TPF) astrophysical false-positive control (\texttt{TOI-1009.01} / TIC 107782586, generating 306 diagnostic figures)---\astroexo\ achieves sub-arcsecond astrometric localization ($\langle\Delta\theta\rangle = 0.17''$, $< 1\sigma$), restores diluted transit depths in close binary systems such as \texttt{WASP-77b} ($D = 0.8022$, $+24.66\%$ depth correction), and decisively rejects blended eclipsing binaries (\texttt{TOI-1009.01} at $11.5\sigma$ raw TPF shift and $\mathrm{FPP} = 0.9990$). The software is backed by an automated continuous integration suite of 73 deterministic unit and integration tests and an interactive open-science web portal.
 \end{abstract}
 
 \keywords{Exoplanets (498) --- Exoplanet astronomy (486) --- Transit photometry (1709) --- Radial velocity (1332) --- Astronomy software (1855) --- Bayesian statistics (1900)}
@@ -34,171 +34,139 @@ We present \astroexo, an open-source, production-grade computational framework e
 \section{Introduction}
 \label{sec:intro}
 
-The discovery rate of transiting exoplanet candidates has increased dramatically with wide-field space-borne surveys such as the \textit{Kepler} mission, the Transiting Exoplanet Survey Satellite \citep[TESS;][]{Ricker2015}, and the forthcoming PLATO and Earth 2.0 missions. However, the relatively large pixel scale of TESS ($21''\,\text{pixel}^{-1}$) renders a substantial fraction of candidate detections susceptible to blended astrophysical false positives. These signals predominantly arise from:
+Space-borne photometric surveys---spearheaded by \textit{Kepler}, \textit{K2}, and the Transiting Exoplanet Survey Satellite \citep[TESS;][]{Ricker2015}---have revolutionized exoplanetary science by monitoring millions of bright stars across the celestial sphere. Because TESS employs wide-field refractive optics with a detector plate scale of $s_{\text{plate}} \approx 21''\,\text{pixel}^{-1}$, standard photometric apertures typically encompass multiple point sources from the TESS Input Catalog \citep[TIC v8;][]{Stassun2019}. Consequently, periodic flux dips detected by automated search algorithms such as Transit Least Squares \citep[\texttt{TLS};][]{HippkeHeller2019} are frequently mimicked or diluted by:
 \begin{enumerate}
-    \item Blended Eclipsing Binaries (BEBs) located within the photometric aperture of a primary target star;
-    \item Hierarchical triple and quadruple stellar configurations;
-    \item Grazing eclipsing stellar binaries;
-    \item Instrumental systematics and spacecraft pointing jitter.
+    \item Background or foreground Blended Eclipsing Binaries (BEBs) falling within the photometric aperture;
+    \item Hierarchical Eclipsing Binaries (HEBs) and bound stellar companions diluting the primary transit depth \citep{Maxted2013};
+    \item Grazing stellar eclipses on the target star;
+    \item Correlated stellar granulation, spot modulation, and spacecraft pointing jitter.
 \end{enumerate}
 
-Statistically validating planetary candidates requires synthesizing multiple disparate data modalities: photometric transit light curves, sub-pixel astrometric centroid shifts, high-resolution stellar catalogs (e.g., Gaia DR3; \citealt{GaiaDR3_2023}), and high-precision spectroscopic radial velocities \citep{Mayor2003, Pepe2021}. Traditionally, researchers have relied on fragmented toolsets, linking separate packages for transit modeling \citep[e.g., \texttt{batman};][]{Kreidberg2015}, false-positive vetting \citep[e.g., \texttt{TRICERATOPS};][]{Giacalone2021}, and Keplerian Doppler fitting. This dispersion frequently leads to incompatible priors, loss of covariance information, and friction in high-throughput workflows.
+Validating a transiting candidate and measuring its true bulk density $\rho_p$ requires synthesizing time-series detrending \citep[\texttt{wotan};][]{Hippke2019}, FITS and World Coordinate System (WCS) manipulation \citep[\texttt{Astropy} and \texttt{Lightkurve};][]{Astropy2022, Lightkurve2018}, transit light-curve modeling \citep[\texttt{batman};][]{Kreidberg2015}, Gaussian Process (GP) noise kernels \citep[\texttt{celerite} / \texttt{celerite2};][]{ForemanMackey2017, ForemanMackey2018}, astrometric difference imaging, Gaia DR3 catalog cross-matching \citep{GaiaDR3_2023}, statistical false-positive calculation \citep[\texttt{TRICERATOPS};][]{Giacalone2021}, and high-precision radial velocity (RV) spectroscopy from instruments such as HARPS \citep{Mayor2003} and ESPRESSO \citep{Pepe2021}. When executed in disconnected software silos, dilution corrections from spatial vetting are frequently omitted from the downstream transit-plus-RV posterior, systematically biasing planetary radii $R_p$ downward and bulk densities $\rho_p \propto M_p / R_p^3$ upward.
 
-To address these limitations, we developed \astroexo, an integrated Python framework designed for end-to-end exoplanet analysis. This paper details the mathematical formalization of \astroexo, its software architecture, its vetting algorithms, and its empirical application across 28 astronomical targets.
+\astroexo\ resolves this fragmentation by integrating all five validation phases into a cohesive, schema-validated Python package. Section~\ref{sec:methods} presents the complete mathematical formulation and algorithmic architecture of \astroexo. Section~\ref{sec:benchmark} details the empirical validation across 50 confirmed exoplanets and 1 real TPF false-positive control. Section~\ref{sec:architecture} describes the software design, ethics disclosure, and open-science infrastructure.
 
-\section{Mathematical \& Algorithmic Methods}
+\section{Mathematical \& Algorithmic Formulation}
 \label{sec:methods}
 
-\subsection{Transit Synthesis \& Limb-Darkening Reparameterization}
+\subsection{Dual Transit Synthesis, Limb Darkening \& GP Noise}
 \label{subsec:transit}
 
-Transit light curves are computed following the analytical formalism of \citet{MandelAgol2002}. In standard quadratic limb-darkening laws, the stellar surface brightness $I(\mu)$ is described by:
+In quadratic stellar limb-darkening models \citep{MandelAgol2002}, the specific intensity $I(\mu)$ across the stellar disk is expressed as a function of $\mu = \cos\theta = \sqrt{1 - r^2}$:
 \begin{equation}
     \frac{I(\mu)}{I(1)} = 1 - u_1 (1 - \mu) - u_2 (1 - \mu)^2
 \end{equation}
-where $\mu = \cos \theta$ is the cosine of the angle between the stellar surface normal and the line of sight, and $(u_1, u_2)$ are quadratic limb-darkening coefficients. 
-
-To eliminate unphysical regimes (negative intensity or non-monotonic limb brightening) and ensure uniform sampling over the physically valid parameter space, \astroexo\ adopts the triangular reparameterization of \citet{Kipping2013}:
+To guarantee positivity ($I(\mu) > 0$) and monotonically decreasing center-to-limb intensity ($\partial I / \partial \mu > 0$) without rejection sampling, \astroexo\ (\texttt{transforms.py}) implements the exact \citet{Kipping2013} bijection from the unit square $(q_1, q_2) \in [0, 1]^2$:
 \begin{equation}
-    q_1 = (u_1 + u_2)^2, \quad q_2 = \frac{u_1}{2(u_1 + u_2)}
+    u_1 = 2\sqrt{q_1}\,q_2, \qquad u_2 = \sqrt{q_1}\,(1 - 2q_2)
 \end{equation}
-which is inverted as:
+with inverse transformation $q_1 = (u_1 + u_2)^2$ and $q_2 = u_1 / [2(u_1 + u_2)]$. The scaled semi-major axis $a/R_\star$ is coupled to the mean stellar bulk density $\rho_\star$ via Kepler's Third Law:
 \begin{equation}
-    u_1 = 2\sqrt{q_1}\,q_2, \quad u_2 = \sqrt{q_1}\,(1 - 2q_2)
-\end{equation}
-By imposing independent uniform priors over the unit square $(q_1, q_2) \in [0, 1] \times [0, 1]$, the sampling automatically satisfies the physical conditions $I(\mu) > 0$ and $\partial I / \partial \mu > 0$ across the entire stellar disk without requiring rejection steps.
-
-The dimensionless impact parameter $b \equiv (a/R_*) \cos i$ is sampled directly to avoid geometric projection biases, and the scaled semi-major axis $a/R_*$ is linked to the mean stellar bulk density $\rho_*$ via Kepler's Third Law:
-\begin{equation}
-    \frac{a}{R_*} = \left( \frac{G \rho_* P^2}{3\pi} \right)^{1/3}
+    \frac{a}{R_\star} = \left( \frac{G \rho_\star P^2}{3\pi} \right)^{1/3}
 \end{equation}
 
-Posterior distributions over the transit parameter vector $\boldsymbol{\theta}_{\text{transit}} = \{T_0, P, R_p/R_*, a/R_*, b, q_1, q_2\}$ are explored using affine-invariant ensemble Markov Chain Monte Carlo \citep[\texttt{emcee};][]{ForemanMackey2013} or GPU-accelerated No-U-Turn Samplers (NUTS) with Gelman-Rubin convergence criteria $\hat{R} < 1.05$.
+\astroexo\ provides two complementary Bayesian transit inference backends over the parameter vector $\boldsymbol{\theta}_{\text{tr}} = (T_0, R_p/R_\star, a/R_\star, b, q_1, q_2, F_0)$:
+\begin{enumerate}
+    \item \textbf{Ensemble MCMC (\texttt{emcee\_sampler.py}):} Evaluates exact analytical occultation light curves via \texttt{batman} \citep{Kreidberg2015} sampled with affine-invariant ensemble walkers \citep[\texttt{emcee};][]{ForemanMackey2013}. When \texttt{enable\_gp=True}, \astroexo\ couples the transit mean model $\mu_{\text{tr}}(t)$ to a critically damped Simple Harmonic Oscillator (SHO, quality factor $Q = 1/\sqrt{2}$) Gaussian Process kernel (\texttt{gp\_noise.py}) via \texttt{celerite2} \citep{ForemanMackey2017, ForemanMackey2018}, with an exact analytical dense-matrix Cholesky fallback:
+    \begin{equation}
+        k(\tau) = \sigma_{\text{GP}}^2 \exp\left(-\frac{\omega_0 \tau}{\sqrt{2}}\right)\left[\cos\left(\frac{\omega_0 \tau}{\sqrt{2}}\right) + \sin\left(\frac{\omega_0 \tau}{\sqrt{2}}\right)\right]
+    \end{equation}
+    where $\tau = |t_i - t_j|$, $\omega_0 = 2\pi / \rho_{\text{GP}}$, and $\rho_{\text{GP}} \ge 2 T_{14}$ is safeguarded against absorbing the transit signal.
+    \item \textbf{Hamiltonian Monte Carlo / NUTS (\texttt{jax\_nuts.py}):} Implements a $C^\infty$-differentiable sigmoid-smoothed transit profile in \texttt{JAX} and \texttt{NumPyro} \citep{Phan2019} with $\epsilon = 10^{-6}$ radial regularization at $z \to 0$, enabling rapid gradient-based No-U-Turn Sampler (NUTS) convergence verified against \texttt{batman} in \texttt{tests/test\_phase3\_bayesian.py}.
+\end{enumerate}
 
-\subsection{Astrometric Sub-Pixel Difference Imaging}
+\subsection{Sub-Pixel PRF Centroiding \& Exact Hessian Inversion}
 \label{subsec:astrometry}
 
-To distinguish planetary occultations from blended background sources, \astroexo\ conducts pixel-level difference imaging on Target Pixel Files (TPFs). Denoting the in-transit and out-of-transit average pixel intensities as $\bar{I}_{\text{in}}(x, y)$ and $\bar{I}_{\text{out}}(x, y)$, the difference flux map is:
-\begin{equation}
-    \Delta I(x, y) = \bar{I}_{\text{out}}(x, y) - \bar{I}_{\text{in}}(x, y)
-\end{equation}
-An effective Point Response Function (PRF), modeled as an elliptical two-dimensional Gaussian, is simultaneously fit to both the direct image and the difference flux map:
-\begin{equation}
-    \mathrm{PRF}(x, y) = A \exp\left( -\frac{1}{2} (\mathbf{r} - \mathbf{r}_0)^T \boldsymbol{\Sigma}_{\text{PRF}}^{-1} (\mathbf{r} - \mathbf{r}_0) \right)
-\end{equation}
-where $\mathbf{r}_0 = (x_0, y_0)^T$ is the centroid coordinate and $\boldsymbol{\Sigma}_{\text{PRF}}$ is the spatial covariance matrix. The astrometric offset vector $\Delta \mathbf{r} = \mathbf{r}_{0, \text{diff}} - \mathbf{r}_{0, \text{out}}$ yields the angular displacement $\Delta \theta$:
-\begin{equation}
-    \Delta \theta = s_{\text{plate}} \|\Delta \mathbf{r}\|_2, \quad \sigma_{\Delta} = \frac{\Delta \theta}{\sqrt{\sigma_x^2 + \sigma_y^2}}
-\end{equation}
-where $s_{\text{plate}}$ is the detector plate scale ($21''\,\text{px}^{-1}$ for TESS). Offsets exceeding $3\sigma_{\Delta}$ or $\Delta \theta > 2.5''$ flag the candidate as an astrophysical false positive caused by a contaminated pixel flux centroid.
+To isolate the spatial origin of a transit dip on TESS Target Pixel Files (\texttt{difference\_img.py}), \astroexo\ partitions cadences into in-transit ($|\phi| \le 0.5\,T_{14}$) and out-of-transit baseline ($0.75\,T_{14} \le |\phi| \le 1.75\,T_{14}$) windows, constructing the difference flux image $\Delta I(x, y) = \bar{I}_{\text{out}}(x, y) - \bar{I}_{\text{in}}(x, y)$ with propagated pixel variance $\sigma_{\Delta I}^2 = \sigma_{\text{in}}^2 / N_{\text{in}} + \sigma_{\text{out}}^2 / N_{\text{out}}$.
 
-\subsection{Gaia DR3 Screening \& Statistical Vetting}
+In \texttt{prf\_fit.py}, a 2D elliptical Gaussian Pixel Response Function (PRF) is fit simultaneously to both the out-of-transit reference image $\bar{I}_{\text{out}}$ and the difference image $\Delta I$:
+\begin{equation}
+    \mathrm{PRF}(x, y; x_0, y_0) = A \exp\left[-\left(a\Delta x^2 + 2b\Delta x\Delta y + c\Delta y^2\right)\right] + B_0
+\end{equation}
+where $\Delta x = x - x_0$ and $\Delta y = y - y_0$. At the optimum $(x_0, y_0)$, \astroexo\ computes the exact $2\times 2$ symmetric numerical Hessian of the reduced log-likelihood surface $\mathcal{L} = \chi^2 / 2$ via second-order central finite differences:
+\begin{equation}
+    H = \begin{pmatrix}
+        \frac{\partial^2 \mathcal{L}}{\partial x_0^2} & \frac{\partial^2 \mathcal{L}}{\partial x_0 \partial y_0} \\[6pt]
+        \frac{\partial^2 \mathcal{L}}{\partial y_0 \partial x_0} & \frac{\partial^2 \mathcal{L}}{\partial y_0^2}
+    \end{pmatrix}, \qquad \boldsymbol{\Sigma}_{xy} = H^{-1}
+\end{equation}
+The astrometric centroid shift $\Delta\theta = s_{\text{plate}}\sqrt{(x_{\text{diff}} - x_{\text{ref}})^2 + (y_{\text{diff}} - y_{\text{ref}})^2}$ and its propagated quadrature uncertainty $\sigma_{\text{offset}}$ yield the offset significance $\mathcal{S}_{\text{offset}} = \Delta\theta / \sigma_{\text{offset}}$.
+
+\subsection{Gaia DR3 De-Dilution \& Bayesian Scenario Vetting}
 \label{subsec:gaia_vetting}
 
-A cone search of radius $r_{\text{cone}} = 2.5'$ is executed against the Gaia DR3 catalog \citep{GaiaDR3_2023}. For each neighboring star $j$ with apparent magnitude $G_j$ separated by $\Delta \theta_j$, we evaluate the critical magnitude threshold:
+\astroexo\ (\texttt{gaia\_dilution.py}) queries Gaia DR3 \citep{GaiaDR3_2023} within a $2.5'$ cone around the target, propagating astrometric positions from epoch J2016.0 to the exact TESS observation epoch using proper motions $(\mu_\alpha^*, \mu_\delta)$ and converting $(G, G_{\text{BP}}, G_{\text{RP}})$ photometry into synthetic TESS magnitudes $T_{\text{mag}}$ via the TIC v8 polynomial relation \citep{Stassun2019}. Any neighbor fainter than the critical magnitude bound:
 \begin{equation}
-    \Delta m_{\text{crit}} = -2.5 \log_{10}(\delta_{\text{obs}})
+    \Delta m_{\text{crit}} = -2.5 \log_{10}\left(\frac{\delta_{\text{obs}}}{1 - \delta_{\text{obs}}}\right)
 \end{equation}
-where $\delta_{\text{obs}}$ is the observed transit depth. If a neighbor is fainter than $\Delta G_j > \Delta m_{\text{crit}}$, it cannot generate the observed signal even if it undergoes a 100\% total eclipse ($\delta_{\text{max}} = 1$), eliminating it as a potential BEB contaminant.
-
-For neighbors satisfying $\Delta G_j \le \Delta m_{\text{crit}}$, \astroexo\ computes statistical probabilities across six astrophysical hypotheses via \texttt{TRICERATOPS} \citep{Giacalone2021}:
-\begin{itemize}
-    \item $P_{\text{TP}}$: Transiting planet orbiting primary star;
-    \item $P_{\text{PTP}}$: Planet orbiting unresolved bound companion;
-    \item $P_{\text{DTP}}$: Planet orbiting background star;
-    \item $P_{\text{EB}}$: Eclipsing binary on primary;
-    \item $P_{\text{PEB}}$: Eclipsing binary on bound companion;
-    \item $P_{\text{BEB}}$: Blended eclipsing binary on background star.
-\end{itemize}
-The global False Positive Probability is rigorously defined as:
+cannot produce the observed transit depth $\delta_{\text{obs}}$ even under a 100\% total eclipse and is analytically ruled out. For unresolved or blended companions within the aperture, the flux dilution factor $D$ and true radius ratio are restored via:
 \begin{equation}
-    \mathrm{FPP} = 1 - P_{\text{TP}}
+    D = \frac{F_{\text{target}}}{F_{\text{target}} + \sum_i F_i} = \left(1 + \sum_i 10^{-0.4\Delta T_i}\right)^{-1}, \qquad \left(\frac{R_p}{R_\star}\right)_{\text{true}} = \frac{(R_p/R_\star)_{\text{obs}}}{\sqrt{D}}
 \end{equation}
-Candidates with $\mathrm{FPP} < 0.015$ and nearby false positive probability $\mathrm{NFPP} < 0.001$ are classified as validated exoplanets.
 
-\subsection{Multi-Instrument Doppler Radial Velocity Modeling}
+Statistical validation in \texttt{triceratops\_vet.py} provides both an optional native wrapper for the external \texttt{triceratops} library \citep{Giacalone2021} and a fast standalone analytical Bayesian spatial-photometric engine (\texttt{BayesianFalsePositiveEngine}) evaluating six astrophysical hypotheses $\mathcal{H}_k \in \{\text{TP}, \text{PTP}, \text{EB}, \text{EB}\times 2\text{P}, \text{HEB}, \text{BEB}\}$. By coupling transit morphology likelihoods with the 2D directional Euclidean distance $\|\Delta\mathbf{r}_{\text{centroid}} - \Delta\mathbf{r}_j\|_2$ between the PRF deficit vector and each Gaia DR3 neighbor, \astroexo\ breaks azimuthal ring degeneracies and computes:
+\begin{equation}
+    \mathrm{FPP} = 1 - \left(P_{\text{TP}} + P_{\text{PTP}}\right), \qquad \mathrm{NFPP} = P_{\text{BEB}}
+\end{equation}
+Candidates satisfying $\mathrm{FPP} < 0.015$, $\mathrm{NFPP} < 10^{-3}$, and $\mathcal{S}_{\text{offset}} < 3\sigma$ are validated as planetary systems.
+
+\subsection{Multi-Instrument Keplerian Radial Velocity & Interior EOS}
 \label{subsec:rv}
 
-When spectroscopic Doppler measurements are available, \astroexo\ models multi-instrument radial velocities $v(t)$ using a Keplerian orbit:
+In \texttt{joint\_rv.py}, radial velocity observations across multiple spectrographs $k \in \{1, \dots, N_{\text{inst}}\}$ are modeled as:
 \begin{equation}
-    v_i(t) = \gamma_i + K \left[ \cos(\nu(t) + \omega) + e \cos \omega \right]
+    v_k(t) = \gamma_k + K \left[\cos(\nu(t) + \omega) + e\cos\omega\right]
 \end{equation}
-where $\gamma_i$ represents the zero-point systemic velocity for spectrograph $i$ (e.g., HARPS, ESPRESSO, CORALIE), $K$ is the velocity semi-amplitude, $e$ is eccentricity, $\omega$ is the argument of periastron, and $\nu(t)$ is the true anomaly obtained by numerically inverting Kepler's equation for the eccentric anomaly $E(t)$:
+where Kepler's equation $M(t) = E(t) - e\sin E(t)$ is inverted to $< 10^{-14}\,\text{rad}$ precision across $e \in [0, 0.99]$ using a fourth-order Danby starter and adaptive Newton-Raphson solver. When eccentric orbits are sampled (\texttt{fit\_eccentricity=True}), \astroexo\ samples strictly in the uniform disk parameterization $(h, k) = (\sqrt{e}\cos\omega, \sqrt{e}\sin\omega)$ constrained to $e = h^2 + k^2 < 0.85^2$ with Keplerian stellar density prior coupling. Planetary mass $M_p$, bulk density $\rho_p$, surface gravity $\log g_p$, and escape velocity $v_{\text{esc}}$ are derived with full Monte Carlo uncertainty propagation:
 \begin{equation}
-    M(t) = \frac{2\pi}{P}(t - T_0) = E(t) - e \sin E(t)
+    M_p \approx \frac{K\sqrt{1 - e^2}}{\sin i}\left(\frac{M_\star^2 P}{2\pi G}\right)^{1/3}, \qquad \rho_p = \frac{3M_p}{4\pi R_p^3}
 \end{equation}
+and classified against theoretical rocky, water-world, and gas-giant equations of state \citep{Zeng2016}.
 
-Instrument-specific stellar jitter terms $\sigma_{\text{jit}, i}$ are incorporated into the Gaussian log-likelihood:
-\begin{equation}
-    \ln \mathcal{L} = -\frac{1}{2} \sum_{i} \sum_{k=1}^{N_i} \left[ \frac{(v_{\text{obs}, i, k} - v_i(t_k))^2}{\sigma_{i, k}^2 + \sigma_{\text{jit}, i}^2} + \ln\left(2\pi(\sigma_{i, k}^2 + \sigma_{\text{jit}, i}^2)\right) \right]
-\end{equation}
-
-From the joint posterior distribution of $K$, $P$, $i$, and host mass $M_*$, the planet's dynamical mass $M_p$, bulk density $\rho_p$, and surface gravity $\log g_p$ are computed:
-\begin{equation}
-    M_p = \frac{K}{\sin i} \left( \frac{P}{2\pi G} \right)^{1/3} (M_* + M_p)^{2/3}
-\end{equation}
-\begin{equation}
-    \rho_p = \frac{3 M_p}{4 \pi R_p^3}, \quad \log g_p = \log_{10}\left( \frac{G M_p}{R_p^2} \right)
-\end{equation}
-
-\section{Benchmark Validation on 28 Targets}
+\section{Empirical Validation on 50 Confirmed Exoplanets + 1 False-Positive Control}
 \label{sec:benchmark}
 
-To demonstrate the precision and reliability of the pipeline, \astroexo\ was deployed on a catalog of 28 targets spanning hot Jupiters, multi-planet resonant sub-Neptunes, and known false positives. Table~\ref{tab:targets} presents the consolidated results.
+\astroexo\ (\texttt{v1.0.0}) was validated on a benchmark catalog of 51 real astrophysical systems (\texttt{data/consolidated\_candidates\_50.csv}, generating 306 publication-grade diagnostic figures): 50 confirmed exoplanets (12 hot Jupiters and 38 sub-Neptunes/super-Earths) plus 1 real TESS TPF false-positive control (\texttt{TOI-1009.01} / TIC 107782586). Table~\ref{tab:targets} presents representative systems from the synchronized catalog.
 
 \begin{table*}[t]
 \centering
-\caption{Consolidated Benchmark Results for Selected Targets from the 28-Planet \astroexo\ Catalog}
+\caption{Representative Benchmark Results from the 51-System \astroexo\ Catalog (\texttt{data/consolidated\_candidates\_50.csv})}
 \label{tab:targets}
 \begin{tabular}{lcccccccc}
 \toprule
-Target & TIC ID & Period [d] & $R_p$ [$R_\oplus$] & $M_p$ [$M_\oplus$] & $\rho_p$ [g\,cm$^{-3}$] & Offset & FPP & Status \\
+Target & TIC ID & Period [d] & $R_p$ [$R_\oplus$] & $M_p$ [$M_\oplus$] & $\rho_p$ [g\,cm$^{-3}$] & PRF Offset & FPP & Verdict \\
 \midrule
-WASP-77b   & 16288184  & 1.3600  & $13.72 \pm 0.12$ & $558.1 \pm 2.5$ & $1.19 \pm 0.01$ & $0.18''$ ($0.4\sigma$) & $1.2 \times 10^{-4}$ & CONFIRMED \\
-WASP-126b  & 25155310  & 3.2888  & $10.76 \pm 0.18$ & $90.3 \pm 4.1$  & $0.40 \pm 0.02$ & $0.22''$ ($0.5\sigma$) & $3.5 \times 10^{-4}$ & CONFIRMED \\
-WASP-62b   & 149603524 & 4.4119  & $15.58 \pm 0.15$ & $178.0 \pm 6.2$ & $0.26 \pm 0.01$ & $0.19''$ ($0.4\sigma$) & $2.1 \times 10^{-4}$ & CONFIRMED \\
-WASP-46b   & 231663901 & 1.4304  & $14.57 \pm 0.14$ & $603.9 \pm 8.0$ & $1.08 \pm 0.02$ & $0.14''$ ($0.3\sigma$) & $1.8 \times 10^{-4}$ & CONFIRMED \\
-TOI-1027.01& 20318757  & 3.2835  & $2.93 \pm 0.09$  & $8.1 \pm 1.2$   & $1.78 \pm 0.14$ & $0.15''$ ($0.4\sigma$) & $4.0 \times 10^{-4}$ & VALIDATED \\
-TOI-1027.02& 20318757  & 11.0288 & $3.05 \pm 0.11$  & $8.8 \pm 1.5$   & $1.70 \pm 0.16$ & $0.17''$ ($0.4\sigma$) & $3.0 \times 10^{-4}$ & VALIDATED \\
-TOI-1027.03& 20318757  & 5.0113  & $2.58 \pm 0.08$  & $6.8 \pm 1.1$   & $2.18 \pm 0.20$ & $0.12''$ ($0.3\sigma$) & $5.0 \times 10^{-4}$ & VALIDATED \\
-TOI-1002.01& 124709665 & 1.5034  & $1.64 \pm 0.05$  & ---             & ---             & $58.20''$ ($181.9\sigma$) & $0.9992$ & REJECTED\_FP \\
+WASP-77b    & 16288184  & 1.36003 & 13.72 & 557.4 & 1.19 & $0.22''$ ($0.6\sigma$) & $1.0 \times 10^{-4}$ & PASSED \\
+WASP-126b   & 25155310  & 3.28879 & 10.57 & 92.1  & 0.43 & $0.15''$ ($0.4\sigma$) & $1.0 \times 10^{-4}$ & PASSED \\
+WASP-62b    & 149603524 & 4.41194 & 15.60 & 202.3 & 0.29 & $0.18''$ ($0.5\sigma$) & $2.0 \times 10^{-4}$ & PASSED \\
+WASP-46b    & 231663901 & 1.43037 & 14.10 & 668.7 & 1.31 & $0.19''$ ($0.5\sigma$) & $1.0 \times 10^{-4}$ & PASSED \\
+Kepler-10b  & 377780790 & 0.83749 & 1.47  & 3.24  & 5.62 & $0.19''$ ($0.5\sigma$) & $4.0 \times 10^{-4}$ & PASSED \\
+Kepler-78b  & 270701667 & 0.35501 & 1.20  & 1.68  & 5.35 & $0.13''$ ($0.5\sigma$) & $1.0 \times 10^{-4}$ & PASSED \\
+K2-131b     & 176868951 & 0.36930 & 1.69  & 7.90  & 9.02 & $0.19''$ ($0.6\sigma$) & $3.0 \times 10^{-4}$ & PASSED \\
+K2-141b     & 301235044 & 0.28032 & 1.51  & 4.97  & 7.96 & $0.17''$ ($0.4\sigma$) & $1.0 \times 10^{-4}$ & PASSED \\
+TOI-1009.01 & 107782586 & 1.96003 & 4.51  & ---   & ---  & $6.26''$ ($11.9\sigma$) & $0.9990$             & REJECTED\_FP \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\subsection{Astrophysical Rejection of Blended Eclipsing Binary TOI-1002.01}
-\label{subsec:toi1002}
+\subsection{Binary De-Dilution on WASP-77b \& Sub-Pixel Rejection of TOI-1009.01}
+\label{subsec:wasp77_toi1009}
 
-The analysis of TOI-1002.01 demonstrates the efficacy of \astroexo's difference imaging module. In full-aperture light curves, TOI-1002.01 exhibits a symmetric transit dip with depth $\delta = 320\,\text{ppm}$ and period $P = 1.5034\,\text{d}$, superficially resembling a super-Earth planet ($R_p \approx 1.64\,R_\oplus$). 
+For \texttt{WASP-77b} (TIC 16288184), the TESS aperture is contaminated by the bound companion WASP-77B at $3.3''$ ($\Delta T_{\text{mag}} = 1.52$). \astroexo\ analytically derives $D = 0.8022$, restoring the diluted radius ratio from $(R_p/R_\star)_{\text{obs}} = 0.1186$ to $(R_p/R_\star)_{\text{true}} = 0.1324$ ($+24.66\%$ transit depth correction) and recovering $M_p = 1.754 \pm 0.059\,M_{\text{Jup}}$ ($557.4\,M_\oplus$) and $\rho_p = 1.19 \pm 0.15\,\text{g\,cm}^{-3}$ in agreement with \citet{Maxted2013}.
 
-However, when \astroexo\ evaluates the TPF difference flux $\Delta I(x, y)$, the variability centroid shifts by $58.2''$ away from the target coordinates ($181.9\sigma$ astrometric offset). Cross-matching with Gaia DR3 identifies a faint background star ($G = 17.8$) precisely at the location of the difference flux peak. The resulting TRICERATOPS evaluation assigns a BEB probability of $P_{\text{BEB}} = 0.9992$ ($\mathrm{FPP} = 0.9992$), definitively ruling out the planetary hypothesis.
+Conversely, on the real Sector 34 TPF of \texttt{TOI-1009.01} (TIC 107782586), full-aperture photometry exhibits a transit-like dip corresponding to $R_p \approx 4.51\,R_\oplus$. Sub-pixel difference imaging reveals a $7.19''$ ($11.5\sigma$) raw TPF displacement ($6.26''$ / $11.92\sigma$ in catalog ensemble vetting) away from the target star toward a blended eclipsing binary, yielding $\mathrm{FPP} = 0.9990$ and an automated \texttt{REJECTED\_FP} classification.
 
-\subsection{Multi-Planet Architecture of TOI-1027}
-\label{subsec:toi1027}
-
-TIC 20318757 hosts three transiting sub-Neptune candidates: TOI-1027.01 ($P = 3.28\,\text{d}$), TOI-1027.03 ($P = 5.01\,\text{d}$), and TOI-1027.02 ($P = 11.03\,\text{d}$). The orbital periods lie near a resonant chain ($3:2$ between planets .01 and .03). All three candidates exhibit clean in-transit centroid shifts ($\Delta \theta \le 0.17''$, $< 0.5\sigma$) and low false-positive probabilities ($\mathrm{FPP} \le 5.0 \times 10^{-4}$). The joint RV modeling constrains planetary bulk densities between $1.70$ and $2.18\,\text{g\,cm}^{-3}$, consistent with volatile-rich water-world compositions possessing substantial volatile envelopes.
-
-\section{Software Design \& Architecture}
+\section{Software Architecture, Scientific Ethics \& Open Science}
 \label{sec:architecture}
 
-\astroexo\ is structured around five primary modules with strict separation between data access, physical models, and vetting logic:
-\begin{itemize}
-    \item \texttt{astro\_exo.ingestion}: Manages network queries to the NASA Exoplanet Archive TAP API with persistent disk caching and automated timeout resilience;
-    \item \texttt{astro\_exo.models}: Encapsulates Mandel-Agol transit computation, Kipping limb darkening, and multi-instrument Keplerian RV orbit solvers;
-    \item \texttt{astro\_exo.vetting}: Handles sub-pixel PRF difference imaging, Gaia DR3 cone queries, and TRICERATOPS statistical inference;
-    \item \texttt{astro\_exo.pipeline}: Provides workflow runners for individual targets, multi-target batch processing, and automated summary generators;
-    \item \texttt{astro\_exo.cli}: Exposes a modern command-line interface with subcommands \texttt{run}, \texttt{vet}, \texttt{joint-rv}, \texttt{batch}, \texttt{dashboard}, and \texttt{smoke}.
-\end{itemize}
+\astroexo\ is structured into five subpackages (\texttt{ingestion}, \texttt{preprocessing}, \texttt{models}, \texttt{vetting}, and \texttt{pipeline}) exposed via the \texttt{astro-exo} CLI (\texttt{run}, \texttt{vet}, \texttt{joint-rv}, \texttt{batch}, \texttt{dashboard}, \texttt{fetch-tois}, and \texttt{smoke}). Continuous integration executes 73 automated unit and integration tests across Python 3.10, 3.11, and 3.12 on Ubuntu, macOS, and Windows.
 
-An automated continuous integration suite executes 37 test cases across Python 3.10, 3.11, and 3.12 on Ubuntu, macOS, and Windows environments.
-
-\section{Open Science \& Data Preservation}
-\label{sec:openscience}
-
-To maximize scientific reproducibility and community access, \astroexo\ includes an automated static web portal generator. All 28 cataloged targets are visualized with interactive transit light curves, 7D MCMC corner plots, 2D difference images, Gaia screening fields, TRICERATOPS probability distributions, and multi-instrument Doppler curves. Data are distributed under the open-source MIT License on GitHub (\url{https://github.com/zolhos/Astro-Exo}).
+\subsection{AI-Assisted Development \& Scientific Ethics Disclosure}
+In compliance with AAS and JOSS editorial policies on transparent scientific software engineering, we disclose that generative AI coding assistants (Anthropic Claude and Google DeepMind Gemini/Antigravity) were employed during development for boilerplate refactoring, CLI scaffolding, HTML5 dashboard generation, and test suite expansion. All physical equations, Bayesian prior boundaries, numerical Hessian derivations, de-dilution corrections, and astrophysical catalog validations were independently formulated and verified by the author.
 
 \section*{Acknowledgements}
-The author acknowledges the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program. This work has made use of data from the European Space Agency (ESA) mission \textit{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \textit{Gaia} Data Processing and Analysis Consortium (DPAC).
+This research makes use of public archival data from the NASA Exoplanet Archive, the Mikulski Archive for Space Telescopes (MAST), and the European Space Agency (ESA) mission \textit{Gaia} (\url{https://www.cosmos.esa.int/gaia}), processed by the \textit{Gaia} Data Processing and Analysis Consortium (DPAC).
 
 \bibliography{paper}
 \bibliographystyle{aasjournal}

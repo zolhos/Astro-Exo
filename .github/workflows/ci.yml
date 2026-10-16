@@ -45,7 +45,7 @@ jobs:
         run: |
           astro-exo smoke
 
-      - name: Execute Automated Scientific Test Suite (37 Tests)
+      - name: Execute Automated Scientific Test Suite (73 Tests)
         run: |
           python -m unittest discover tests
 

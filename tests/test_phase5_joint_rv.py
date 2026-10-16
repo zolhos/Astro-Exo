@@ -286,6 +286,54 @@ class TestPhase5JointRV(unittest.TestCase):
         self.assertIn("density_g_cm3_err", phys_direct)
         self.assertGreater(phys_direct["density_g_cm3_err"], 0.05)
 
+    def test_10_hk_disk_eccentricity_and_stellar_density_coupling(self):
+        """
+        Verify (h, k) = (sqrt(e)*cos(w), sqrt(e)*sin(w)) uniform disk sampling (e < 0.85)
+        and Keplerian stellar density coupling (rho_star -> a/R_star) in JointTransitRVSampler.
+        """
+        period = 4.0
+        t0 = 2459000.0
+        k_true = 150.0
+        ecc_true = 0.25
+        omega_true = 45.0
+
+        ds, _ = simulate_multi_instrument_rv(
+            period_days=period,
+            t0_bjd=t0,
+            k_semiamp_ms=k_true,
+            ecc=ecc_true,
+            omega_deg=omega_true,
+            n_points_per_inst={"HARPS": 25},
+            gamma_offsets={"HARPS": 0.0},
+            jitters_ms={"HARPS": 1.5},
+            random_seed=2026
+        )
+
+        sampler = JointTransitRVSampler(
+            rv_dataset=ds,
+            period_days=period,
+            t0_bjd=t0,
+            m_star_msun=1.0,
+            r_star_rsun=1.0,
+            rp_rs_prior=0.10,
+            fit_eccentricity=True
+        )
+
+        res = sampler.run_rv_mcmc(nwalkers=20, nburn=80, nsteps=120, random_seed=42)
+        params = res["parameters"]
+        phys = res["physical"]
+
+        self.assertIn("h_ecc", params)
+        self.assertIn("k_ecc", params)
+        self.assertIn("ecc", params)
+        self.assertIn("omega_deg", params)
+        self.assertLess(params["ecc"]["median"], 0.85)
+        self.assertGreaterEqual(params["ecc"]["median"], 0.0)
+        self.assertIn("a_rs_kepler", phys)
+        self.assertIn("rho_star_prior_cgs", phys)
+        self.assertGreater(phys["a_rs_kepler"], 1.0)
+        self.assertAlmostEqual(phys["rho_star_prior_cgs"], 1.408, delta=0.05)
+
 
 if __name__ == "__main__":
     unittest.main()

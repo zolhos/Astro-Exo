@@ -21,6 +21,8 @@ from astro_exo.models.transforms import (
     kipping_to_quadratic,
     impact_param_to_inclination,
     compute_stellar_density,
+    ecc_omega_to_xy,
+    xy_to_ecc_omega,
 )
 from astro_exo.ingestion.rv_loader import RVDataset
 
@@ -350,9 +352,13 @@ class JointTransitRVSampler:
         self.instruments = self.rv.instrument_names
         self.n_inst = len(self.instruments)
 
-        # Precompute target stellar density from host star properties
+        # Precompute target stellar density and Keplerian scaled semi-major axis (a/R_*) from host star properties:
+        # a/R_* = (G * rho_* * P^2 / (3 * pi))^(1/3)
         vol_star_m3 = (4.0 / 3.0) * np.pi * ((self.r_star * R_SUN_M) ** 3)
-        self.rho_star_target_cgs = (self.m_star * M_SUN_KG / vol_star_m3) / 1000.0
+        rho_star_si = (self.m_star * M_SUN_KG) / vol_star_m3
+        self.rho_star_target_cgs = float(rho_star_si / 1000.0)
+        p_sec = self.period * 86400.0
+        self.a_rs_kepler = float(((G_SI * rho_star_si * (p_sec ** 2)) / (3.0 * np.pi)) ** (1.0 / 3.0))
 
     def evaluate_rv_model(self, theta_rv: Dict[str, Any], time: np.ndarray, inst_indices: np.ndarray) -> np.ndarray:
         """
@@ -385,6 +391,7 @@ class JointTransitRVSampler:
     ) -> Dict[str, Any]:
         """
         Runs MCMC sampling for the radial velocity parameters (semi-amplitude K,
+        uniform-disk eccentricity coordinates (h, k) = (sqrt(e)cos(omega), sqrt(e)sin(omega)),
         systemic velocity offsets gamma_k, and instrument jitters sigma_k).
         """
         if emcee is None:
@@ -397,15 +404,17 @@ class JointTransitRVSampler:
         else:
             k_guess = float(k_guess_ms)
 
-        # Parameter vector: [K, ecc (if enabled), omega (if enabled), gamma_0, ..., gamma_{N-1}, jitter_0, ..., jitter_{N-1}]
+        # Parameter vector: [K, h, k (if fit_eccentricity), gamma_0, ..., gamma_{N-1}, jitter_0, ..., jitter_{N-1}]
         param_names = ["k_semiamp"]
         init_vals = [k_guess]
         bounds = [(0.1, 2000.0)]
+        max_ecc = 0.85
 
         if self.fit_eccentricity:
-            param_names.extend(["ecc", "omega_deg"])
-            init_vals.extend([0.05, 90.0])
-            bounds.extend([(0.0, 0.85), (0.0, 360.0)])
+            h_init, k_init = ecc_omega_to_xy(0.05, np.radians(90.0))
+            param_names.extend(["h_ecc", "k_ecc"])
+            init_vals.extend([float(h_init), float(k_init)])
+            bounds.extend([(-np.sqrt(max_ecc), np.sqrt(max_ecc)), (-np.sqrt(max_ecc), np.sqrt(max_ecc))])
 
         for inst in self.instruments:
             param_names.append(f"gamma_{inst}")
@@ -426,10 +435,12 @@ class JointTransitRVSampler:
             k_amp = p[idx]
             idx += 1
             if self.fit_eccentricity:
-                ecc = p[idx]
-                idx += 1
-                omega = p[idx]
-                idx += 1
+                h_val = float(p[idx])
+                k_val = float(p[idx + 1])
+                idx += 2
+                ecc, omega_rad = xy_to_ecc_omega(h_val, k_val)
+                ecc = float(ecc)
+                omega = float(np.degrees(omega_rad) % 360.0)
             else:
                 ecc = 0.0
                 omega = 90.0
@@ -441,6 +452,11 @@ class JointTransitRVSampler:
         def log_prior(p):
             for val, (low, high) in zip(p, bounds):
                 if not (low <= val <= high):
+                    return -np.inf
+            if self.fit_eccentricity:
+                h_val, k_val = p[1], p[2]
+                # Uniform disk prior: e = h^2 + k^2 < 0.85^2 (Jacobian det|d(h,k)/d(e,omega)| = 1/2 is constant)
+                if (h_val ** 2 + k_val ** 2) >= (max_ecc ** 2):
                     return -np.inf
             return 0.0
 
@@ -482,16 +498,19 @@ class JointTransitRVSampler:
         # Initialize walkers
         rng = np.random.default_rng(random_seed)
         pos = start_p + 1e-3 * rng.standard_normal((nwalkers, ndim))
-        # Ensure within bounds
         for i in range(nwalkers):
             for j, (low, high) in enumerate(bounds):
                 pos[i, j] = np.clip(pos[i, j], low + 1e-4, high - 1e-4)
+            if self.fit_eccentricity:
+                r2 = pos[i, 1] ** 2 + pos[i, 2] ** 2
+                if r2 >= (max_ecc ** 2):
+                    scale = 0.9 * max_ecc / np.sqrt(r2)
+                    pos[i, 1] *= scale
+                    pos[i, 2] *= scale
 
         sampler = emcee.EnsembleSampler(nwalkers, ndim, log_posterior)
-        # Burn-in
         state = sampler.run_mcmc(pos, nburn, progress=False)
         sampler.reset()
-        # Production
         sampler.run_mcmc(state, nsteps, progress=False)
 
         samples = sampler.get_chain(flat=True)
@@ -512,8 +531,30 @@ class JointTransitRVSampler:
                 "std": float(np.std(samples[:, idx]))
             }
 
+        if self.fit_eccentricity:
+            ecc_chain_full, omega_rad_chain_full = xy_to_ecc_omega(samples[:, 1], samples[:, 2])
+            omega_deg_chain_full = np.degrees(omega_rad_chain_full) % 360.0
+            e16, e50, e84 = np.percentile(ecc_chain_full, [16, 50, 84])
+            w16, w50, w84 = np.percentile(omega_deg_chain_full, [16, 50, 84])
+            param_results["ecc"] = {
+                "median": float(e50),
+                "error_plus": float(e84 - e50),
+                "error_minus": float(e50 - e16),
+                "std": float(np.std(ecc_chain_full))
+            }
+            param_results["omega_deg"] = {
+                "median": float(w50),
+                "error_plus": float(w84 - w50),
+                "error_minus": float(w50 - w16),
+                "std": float(np.std(omega_deg_chain_full))
+            }
+            ecc_med = float(e50)
+            ecc_chain = ecc_chain_full
+        else:
+            ecc_med = 0.0
+            ecc_chain = np.zeros_like(samples[:, 0])
+
         k_med = param_results["k_semiamp"]["median"]
-        ecc_med = param_results["ecc"]["median"] if self.fit_eccentricity else 0.0
 
         # Compute physical planetary mass and bulk density
         physical = compute_planetary_mass_density(
@@ -525,16 +566,15 @@ class JointTransitRVSampler:
             ecc=ecc_med,
             inc_deg=90.0
         )
+        physical["a_rs_kepler"] = self.a_rs_kepler
+        physical["rho_star_prior_cgs"] = self.rho_star_target_cgs
 
         # Compute uncertainties on Mp, Rp, and bulk density via sample propagation (Monte Carlo)
-        # incorporating posterior (K, e) and host star / photometric radius ratio uncertainties (M*, R*, Rp/R*)
         sig_m_star = float(m_star_err) if m_star_err is not None else self.m_star_err
         sig_r_star = float(r_star_err) if r_star_err is not None else self.r_star_err
         sig_rp_rs = float(rp_rs_err) if rp_rs_err is not None else self.rp_rs_err
 
         k_chain = samples[:, 0]
-        ecc_chain = samples[:, 1] if self.fit_eccentricity else np.zeros_like(k_chain)
-
         sub_k = k_chain[::5]
         sub_ecc = ecc_chain[::5]
         n_phys = len(sub_k)
@@ -585,11 +625,11 @@ class JointTransitRVSampler:
         physical["density_g_cm3_err"] = float((rho_pcts[2] - rho_pcts[0]) / 2.0)
 
         # Residuals calculation with median parameters
-        k_amp_med, ecc_med, omega_med, gammas_med, jitters_med = unpack(p50)
+        k_amp_med, ecc_med_u, omega_med_u, gammas_med, jitters_med = unpack(p50)
         theta_med = {
             "k_semiamp": k_amp_med,
-            "ecc": ecc_med,
-            "omega_deg": omega_med,
+            "ecc": ecc_med_u,
+            "omega_deg": omega_med_u,
             "gammas": gammas_med,
             "t0": self.t0_ref,
             "period": self.period

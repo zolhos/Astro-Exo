@@ -1,7 +1,9 @@
 """
-Master Script: Nova Rodada de Testes com Amostras Pequenas e Inéditas.
-Executa o fluxo completo do Astro-Exo e gera TODOS os gráficos individuais
-e o relatório completo em uma pasta única dedicada: results/rodada_amostras_ineditas/
+Master Benchmark Execution Script: Novel Target Validation Suite (Astro-Exo v1.0.0).
+Executes the complete end-to-end Astro-Exo pipeline (transit fitting, MCMC corner plots,
+2D sub-pixel PRF centroiding, Gaia DR3 screening, TRICERATOPS FPP, and Keplerian RV)
+and generates all individual diagnostic figures and summary catalogs in:
+results/rodada_amostras_ineditas/
 """
 
 import os

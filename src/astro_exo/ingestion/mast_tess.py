@@ -43,7 +43,7 @@ def fetch_tess_lightcurve(
             return lk.read(fits_file)
         return read_tess_lightcurve(fits_file)
     except Exception as e:
-        # Fallback para busca direta via lightkurve se a busca CAOM falhar
+        # Fallback to direct lightkurve search if CAOM query fails
         try:
             import lightkurve as lk
             search = lk.search_lightcurve(
@@ -68,7 +68,7 @@ def fetch_tess_lightcurve(
                 "sector": sector or 0
             }
         except ImportError:
-            raise RuntimeError(f"Falha ao obter curva de luz para TIC {tic_id}: {e}")
+            raise RuntimeError(f"Failed to retrieve light curve for TIC {tic_id}: {e}")
 
 
 def fetch_tess_tpf(
@@ -129,4 +129,4 @@ def fetch_tess_tpf(
                 "wcs": getattr(tpf, "wcs", None)
             }
         except ImportError:
-            raise RuntimeError(f"Falha ao obter TPF para TIC {tic_id}: {e}")
+            raise RuntimeError(f"Failed to retrieve TPF for TIC {tic_id}: {e}")
