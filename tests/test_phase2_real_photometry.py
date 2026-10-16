@@ -176,16 +176,28 @@ class TestPhase2RealPhotometry(unittest.TestCase):
 
     def test_09_mast_cache_priority(self):
         """Valida que fetch_tess_photometry prioriza cache local antes de requisições de rede."""
-        with patch("astro_exo.ingestion.mast_client.resolve_tess_download_urls", side_effect=RuntimeError("Rede chamada indevidamente")):
-            lc_path = fetch_tess_photometry(25155310, sector=27, product="lc")
-            self.assertTrue(os.path.exists(lc_path))
-            self.assertGreater(os.path.getsize(lc_path), 10000)
+        with tempfile.TemporaryDirectory() as tmp_cache:
+            if os.path.exists(self.lc_path) and os.path.exists(self.tpf_path):
+                cache_root = "data/photometry"
+            else:
+                cache_root = tmp_cache
+                tic_dir = os.path.join(cache_root, "TIC_25155310")
+                os.makedirs(tic_dir, exist_ok=True)
+                dummy_payload = b"SIMPLE  =                    T" + b" " * 12000
+                for fname in ("tess_tic25155310_s0027_lc.fits", "tess_tic25155310_s0027_tp.fits"):
+                    with open(os.path.join(tic_dir, fname), "wb") as fh:
+                        fh.write(dummy_payload)
 
-            lc_path_nosec = fetch_tess_photometry(25155310, product="lc")
-            self.assertTrue(os.path.exists(lc_path_nosec))
+            with patch("astro_exo.ingestion.mast_client.resolve_tess_download_urls", side_effect=RuntimeError("Rede chamada indevidamente")):
+                lc_path = fetch_tess_photometry(25155310, sector=27, product="lc", cache_dir=cache_root)
+                self.assertTrue(os.path.exists(lc_path))
+                self.assertGreater(os.path.getsize(lc_path), 10000)
 
-            tp_path = fetch_tess_photometry(25155310, sector=27, product="tp")
-            self.assertTrue(os.path.exists(tp_path))
+                lc_path_nosec = fetch_tess_photometry(25155310, product="lc", cache_dir=cache_root)
+                self.assertTrue(os.path.exists(lc_path_nosec))
+
+                tp_path = fetch_tess_photometry(25155310, sector=27, product="tp", cache_dir=cache_root)
+                self.assertTrue(os.path.exists(tp_path))
 
 
 if __name__ == "__main__":

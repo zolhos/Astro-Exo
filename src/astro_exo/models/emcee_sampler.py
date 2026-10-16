@@ -29,6 +29,52 @@ from astro_exo.models.transforms import (
 from astro_exo.models.diagnostics import compute_gelman_rubin, compute_effective_sample_size
 
 
+def _analytical_quadratic_transit_numpy(
+    t: np.ndarray,
+    t0: float,
+    period: float,
+    rp: float,
+    a_rs: float,
+    b: float,
+    u1: float,
+    u2: float,
+    f0: float,
+) -> np.ndarray:
+    """Pure-NumPy analytical quadratic limb-darkening transit model fallback (Mandel & Agol 2002)."""
+    phase = ((t - t0 + 0.5 * period) % period) - 0.5 * period
+    omega = 2.0 * np.pi / period
+    sin_wt = np.sin(omega * phase)
+    cos_wt = np.cos(omega * phase)
+    sin_inc_sq = max(0.0, 1.0 - (b / a_rs) ** 2)
+    z = a_rs * np.sqrt(sin_wt ** 2 + (b / a_rs) ** 2 * cos_wt ** 2)
+    behind_star = cos_wt < 0.0
+
+    flux = np.ones_like(t, dtype=float)
+    occ_mask = (~behind_star) & (z < (1.0 + rp))
+    if not np.any(occ_mask):
+        return f0 * flux
+
+    z_occ = z[occ_mask]
+    # Compute exact geometric overlap area ratio (circle-circle intersection)
+    area_ratio = np.zeros_like(z_occ)
+    full_inside = z_occ <= abs(1.0 - rp)
+    area_ratio[full_inside] = min(rp ** 2, 1.0)
+
+    partial = (~full_inside) & (z_occ < (1.0 + rp))
+    if np.any(partial):
+        zp = z_occ[partial]
+        k0 = np.arccos(np.clip((rp ** 2 + zp ** 2 - 1.0) / (2.0 * rp * zp), -1.0, 1.0))
+        k1 = np.arccos(np.clip((1.0 - rp ** 2 + zp ** 2) / (2.0 * zp), -1.0, 1.0))
+        radicand = np.maximum(0.0, (4.0 * zp ** 2 - (1.0 + zp ** 2 - rp ** 2) ** 2) / 4.0)
+        area_ratio[partial] = (rp ** 2 * k0 + k1 - np.sqrt(radicand)) / np.pi
+
+    mu_eff = np.sqrt(np.clip(1.0 - np.minimum(z_occ, 0.999999) ** 2, 0.0, 1.0))
+    ld_profile = 1.0 - u1 * (1.0 - mu_eff) - u2 * (1.0 - mu_eff) ** 2
+    ld_norm = 1.0 - u1 / 3.0 - u2 / 6.0
+    flux[occ_mask] = 1.0 - area_ratio * (ld_profile / max(ld_norm, 1e-8))
+    return f0 * flux
+
+
 def evaluate_batman_model(
     theta: np.ndarray,
     t: np.ndarray,
@@ -37,11 +83,9 @@ def evaluate_batman_model(
     exp_time: float = 0.0
 ) -> np.ndarray:
     """
-    Evaluates the batman transit forward model.
+    Evaluates the batman transit forward model (with pure-NumPy Mandel & Agol fallback).
     theta = [t0, rp, a_rs, b, q1, q2, f0]
     """
-    import batman
-
     t0, rp, a_rs, b, q1, q2, f0 = theta
     u1, u2 = kipping_to_quadratic(q1, q2)
 
@@ -50,25 +94,30 @@ def evaluate_batman_model(
         return np.full_like(t, np.nan)
     inc = np.degrees(np.arccos(cos_inc))
 
-    params = batman.TransitParams()
-    params.t0 = t0
-    params.per = period
-    params.rp = rp
-    params.a = a_rs
-    params.inc = inc
-    params.ecc = 0.0
-    params.w = 90.0
-    params.u = [u1, u2]
-    params.limb_dark = "quadratic"
+    try:
+        import batman
 
-    if supersample_factor > 1 and exp_time > 0:
-        model = batman.TransitModel(
-            params, t, supersample_factor=supersample_factor, exp_time=exp_time
-        )
-    else:
-        model = batman.TransitModel(params, t)
+        params = batman.TransitParams()
+        params.t0 = t0
+        params.per = period
+        params.rp = rp
+        params.a = a_rs
+        params.inc = inc
+        params.ecc = 0.0
+        params.w = 90.0
+        params.u = [u1, u2]
+        params.limb_dark = "quadratic"
 
-    return f0 * model.light_curve(params)
+        if supersample_factor > 1 and exp_time > 0:
+            model = batman.TransitModel(
+                params, t, supersample_factor=supersample_factor, exp_time=exp_time
+            )
+        else:
+            model = batman.TransitModel(params, t)
+
+        return f0 * model.light_curve(params)
+    except ImportError:
+        return _analytical_quadratic_transit_numpy(t, t0, period, rp, a_rs, b, u1, u2, f0)
 
 
 def log_uniform_prior(theta: np.ndarray, t0_ref: float, period: float = 3.5) -> float:

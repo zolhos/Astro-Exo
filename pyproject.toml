@@ -47,7 +47,7 @@ dependencies = [
     "emcee>=3.1.4",
     "wotan>=1.10",
     "transitleastsquares>=1.0.31",
-    "batman-package>=2.4.9"
+    "batman-package>=2.4.9; platform_system != 'Windows' and python_version < '3.12'"
 ]
 
 [project.optional-dependencies]

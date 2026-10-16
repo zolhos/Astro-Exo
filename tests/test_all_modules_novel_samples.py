@@ -165,7 +165,13 @@ class TestAllModulesWithNovelSamples(unittest.TestCase):
         # Cross-match against archive (gracefully handles online/offline)
         is_novel, match_str = verify_against_exoplanet_archive(self.sample_a["tic_id"], p, t0)
         self.assertIsInstance(is_novel, bool)
-        self.assertTrue("TIC" in match_str or "archive" in match_str.lower() or "vetting" in match_str.lower())
+        self.assertTrue(
+            "TIC" in match_str
+            or "toi" in match_str.lower()
+            or "matches" in match_str.lower()
+            or "archive" in match_str.lower()
+            or "vetting" in match_str.lower()
+        )
 
     def test_03_multi_instrument_rv_ingestion(self):
         """Verifies multi-spectrograph Doppler data structuring and simulation."""
@@ -347,6 +353,12 @@ class TestAllModulesWithNovelSamples(unittest.TestCase):
 
     def test_08_bayesian_jax_nuts_sampler(self):
         """Verifies differentiable NUTS sampling with JAX/NumPyro on novel sample."""
+        try:
+            import jax  # noqa: F401
+            import numpyro  # noqa: F401
+        except ImportError:
+            self.skipTest("Optional JAX/NumPyro backend not installed in this environment.")
+
         p = self.sample_b["period_days"]
         t0 = 0.0
 

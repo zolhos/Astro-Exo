@@ -35,6 +35,7 @@ jobs:
         run: |
           pip install -e .
           pip install pytest pytest-cov
+          pip install jax numpyro || echo "Optional JAX/NumPyro wheel skipped on this platform"
 
       - name: Verify CLI Entrypoint & Version
         run: |
