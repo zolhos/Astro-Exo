@@ -26,7 +26,7 @@
 \affiliation{Independent Astrophysics \& Computational Science Researcher, Brazil}
 
 \begin{abstract}
-We present \astroexo\ (\texttt{v1.0.0}), an open-source, publication-grade computational framework engineered for end-to-end Bayesian transit inference, sub-pixel astrometric centroid vetting, Gaia DR3 flux de-dilution, and joint multi-instrument radial velocity (RV) characterization of transiting exoplanets. Designed to bridge the operational gap between wide-field photometric alert catalogs from the Transiting Exoplanet Survey Satellite \citep[TESS;][]{Ricker2015} and definitive physical characterization, \astroexo\ unifies analytical \citet{MandelAgol2002} and differentiable \texttt{JAX}/\texttt{NumPyro} transit synthesis parameterized under uninformative \citet{Kipping2013} triangular limb-darkening priors $(q_1, q_2)$, simultaneous out-of-transit and difference-image 2D Pixel Response Function (PRF) centroiding with exact symmetric numerical Hessian covariance inversion, Gaia DR3 proper-motion-propagated contamination screening, Bayesian false-positive probability (FPP) evaluation across six astrophysical scenarios, and multi-instrument Keplerian Doppler modeling. Across a comprehensive empirical benchmark of 51 real astrophysical systems---comprising 50 confirmed exoplanets (12 hot Jupiters and 38 sub-Neptunes/super-Earths) and 1 real TESS Target Pixel File (TPF) astrophysical false-positive control (\texttt{TOI-1009.01} / TIC 107782586, generating 306 diagnostic figures)---\astroexo\ achieves sub-arcsecond astrometric localization ($\langle\Delta\theta\rangle = 0.17''$, $< 1\sigma$), restores diluted transit depths in close binary systems such as \texttt{WASP-77b} ($D = 0.8022$, $+24.66\%$ depth correction), and decisively rejects blended eclipsing binaries (\texttt{TOI-1009.01} at $11.5\sigma$ raw TPF shift and $\mathrm{FPP} = 0.9990$). The software is backed by an automated continuous integration suite of 73 deterministic unit and integration tests and an interactive open-science web portal.
+We present \astroexo\ (\texttt{v1.0.0}), an open-source, publication-grade computational framework engineered for end-to-end Bayesian transit inference, sub-pixel astrometric centroid vetting, Gaia DR3 flux de-dilution, and joint multi-instrument radial velocity (RV) characterization of transiting exoplanets. Designed to bridge the operational gap between wide-field photometric alert catalogs from the Transiting Exoplanet Survey Satellite \citep[TESS;][]{Ricker2015} and definitive physical characterization, \astroexo\ unifies analytical \citet{MandelAgol2002} and differentiable \texttt{JAX}/\texttt{NumPyro} transit synthesis parameterized under uninformative \citet{Kipping2013} triangular limb-darkening priors $(q_1, q_2)$, simultaneous out-of-transit and difference-image 2D Pixel Response Function (PRF) centroiding with exact symmetric numerical Hessian covariance inversion, Gaia DR3 proper-motion-propagated contamination screening, Bayesian false-positive probability (FPP) evaluation across six astrophysical scenarios, and multi-instrument Keplerian Doppler modeling. Across a comprehensive empirical benchmark of 51 real astrophysical systems---comprising 50 confirmed exoplanets (12 hot Jupiters and 38 sub-Neptunes/super-Earths) and 1 real TESS Target Pixel File (TPF) astrophysical false-positive control (\texttt{TOI-1009.01} / TIC 107782586, generating 306 diagnostic figures)---\astroexo\ achieves sub-arcsecond astrometric localization ($\langle\Delta\theta\rangle = 0.17''$, $< 1\sigma$), restores diluted transit depths in close binary systems such as \texttt{WASP-77b} ($D = 0.8022$, $+24.66\%$ depth correction), and decisively rejects blended eclipsing binaries (\texttt{TOI-1009.01} at $6.26''$, $11.9\sigma$ sub-pixel shift and $\mathrm{FPP} = 0.9990$). The software is backed by an automated continuous integration suite of 73 deterministic unit and integration tests and an interactive open-science web portal.
 \end{abstract}
 
 \keywords{Exoplanets (498) --- Exoplanet astronomy (486) --- Transit photometry (1709) --- Radial velocity (1332) --- Astronomy software (1855) --- Bayesian statistics (1900)}
@@ -93,6 +93,13 @@ where $\Delta x = x - x_0$ and $\Delta y = y - y_0$. At the optimum $(x_0, y_0)$
 \end{equation}
 The astrometric centroid shift $\Delta\theta = s_{\text{plate}}\sqrt{(x_{\text{diff}} - x_{\text{ref}})^2 + (y_{\text{diff}} - y_{\text{ref}})^2}$ and its propagated quadrature uncertainty $\sigma_{\text{offset}}$ yield the offset significance $\mathcal{S}_{\text{offset}} = \Delta\theta / \sigma_{\text{offset}}$.
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{../docs/assets/figures/real_centroid_vetting_benchmark.png}
+\caption{Empirical sub-pixel centroiding benchmark on real TESS Target Pixel Files. Left: Confirmed hot Jupiter \texttt{WASP-126b} (TIC 25155310, Sector 27) showing an on-target transit deficit ($\Delta\theta = 0.15''$, $0.4\sigma$). Right: Astrophysical false-positive control \texttt{TOI-1009.01} (TIC 107782586, Sector 34) revealing a $6.26''$ ($11.9\sigma$) shift toward a blended eclipsing binary.}
+\label{fig:centroid_benchmark}
+\end{figure*}
+
 \subsection{Gaia DR3 De-Dilution \& Bayesian Scenario Vetting}
 \label{subsec:gaia_vetting}
 
@@ -111,7 +118,7 @@ Statistical validation in \texttt{triceratops\_vet.py} provides both an optional
 \end{equation}
 Candidates satisfying $\mathrm{FPP} < 0.015$, $\mathrm{NFPP} < 10^{-3}$, and $\mathcal{S}_{\text{offset}} < 3\sigma$ are validated as planetary systems.
 
-\subsection{Multi-Instrument Keplerian Radial Velocity & Interior EOS}
+\subsection{Multi-Instrument Keplerian Radial Velocity \& Interior EOS}
 \label{subsec:rv}
 
 In \texttt{joint\_rv.py}, radial velocity observations across multiple spectrographs $k \in \{1, \dots, N_{\text{inst}}\}$ are modeled as:
@@ -153,9 +160,16 @@ TOI-1009.01 & 107782586 & 1.96003 & 4.51  & ---   & ---  & $6.26''$ ($11.9\sigma
 \subsection{Binary De-Dilution on WASP-77b \& Sub-Pixel Rejection of TOI-1009.01}
 \label{subsec:wasp77_toi1009}
 
-For \texttt{WASP-77b} (TIC 16288184), the TESS aperture is contaminated by the bound companion WASP-77B at $3.3''$ ($\Delta T_{\text{mag}} = 1.52$). \astroexo\ analytically derives $D = 0.8022$, restoring the diluted radius ratio from $(R_p/R_\star)_{\text{obs}} = 0.1186$ to $(R_p/R_\star)_{\text{true}} = 0.1324$ ($+24.66\%$ transit depth correction) and recovering $M_p = 1.754 \pm 0.059\,M_{\text{Jup}}$ ($557.4\,M_\oplus$) and $\rho_p = 1.19 \pm 0.15\,\text{g\,cm}^{-3}$ in agreement with \citet{Maxted2013}.
+For \texttt{WASP-77b} (TIC 16288184), the TESS aperture is contaminated by the bound companion WASP-77B at $3.3''$ ($\Delta T_{\text{mag}} = 1.52$). \astroexo\ analytically derives $D = 0.8022$, restoring the diluted radius ratio from $(R_p/R_\star)_{\text{obs}} = 0.1186$ to $(R_p/R_\star)_{\text{true}} = 0.1324$ ($+24.66\%$ transit depth correction) and recovering $M_p = 1.754 \pm 0.059\,M_{\text{Jup}}$ ($557.4\,M_\oplus$) and $\rho_p = 1.19 \pm 0.15\,\text{g\,cm}^{-3}$ in agreement with \citet{Maxted2013}. On \texttt{WASP-126b} (TIC 25155310, Figure~\ref{fig:centroid_benchmark}), sub-pixel PRF centroiding confirms an on-target transit deficit ($\Delta\theta = 0.15''$, $0.4\sigma$).
 
-Conversely, on the real Sector 34 TPF of \texttt{TOI-1009.01} (TIC 107782586), full-aperture photometry exhibits a transit-like dip corresponding to $R_p \approx 4.51\,R_\oplus$. Sub-pixel difference imaging reveals a $7.19''$ ($11.5\sigma$) raw TPF displacement ($6.26''$ / $11.92\sigma$ in catalog ensemble vetting) away from the target star toward a blended eclipsing binary, yielding $\mathrm{FPP} = 0.9990$ and an automated \texttt{REJECTED\_FP} classification.
+Conversely, on the real Sector 34 TPF of \texttt{TOI-1009.01} (TIC 107782586, Figure~\ref{fig:centroid_benchmark}), full-aperture photometry exhibits a transit-like dip corresponding to $R_p \approx 4.51\,R_\oplus$. Sub-pixel difference imaging reveals a $6.26''$ ($11.9\sigma$) displacement away from the target star toward a blended eclipsing binary, yielding $\mathrm{FPP} = 0.9990$ and an automated \texttt{REJECTED\_FP} classification.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{../docs/assets/figures/mass_radius_density_diagram.png}
+\caption{Mass-Radius-Density diagram across the 50 confirmed exoplanets analyzed by \astroexo, overlaid with theoretical interior composition isodensity curves \citep{Zeng2016}.}
+\label{fig:mass_radius}
+\end{figure*}
 
 \section{Software Architecture, Scientific Ethics \& Open Science}
 \label{sec:architecture}

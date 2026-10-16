@@ -693,9 +693,9 @@ def generate_mass_radius_density_diagram(catalog, output_png):
     """
     Generates the scientific Mass-Radius (M-R) diagram showing theoretical
     compositional tracks (Zeng et al. 2016, Fortney et al. 2007) alongside
-    all 50 characterized real exoplanets.
+    all 50 characterized real exoplanets in 100% English at 300 DPI.
     """
-    fig, ax = plt.subplots(figsize=(10.5, 8.0), dpi=200)
+    fig, ax = plt.subplots(figsize=(10.5, 8.0), dpi=300)
     apply_dark_theme(fig, ax)
 
     # Theoretical curves
@@ -710,21 +710,21 @@ def generate_mass_radius_density_diagram(catalog, output_png):
     r_gas_inflated = 15.5 * (m_giant / 317.8) ** 0.05
 
     # Plot EOS lines
-    ax.plot(m_rock, r_iron, color="#94a3b8", linestyle="--", lw=1.8, label="100% Ferro (Fe)")
-    ax.plot(m_rock, r_earth_rock, color="#10b981", linestyle="-", lw=2.0, label="Silicatos Terrestres (Rochoso)")
-    ax.plot(m_rock, r_water50, color="#38bdf8", linestyle="-.", lw=1.8, label="50% Água (H₂O)")
-    ax.plot(m_rock, r_water100, color="#818cf8", linestyle=":", lw=2.0, label="100% Água / Voláteis")
-    ax.plot(m_giant, r_gas_cold, color="#c084fc", linestyle="-", lw=2.0, label="Gigante Gasoso Frio (H/He)")
-    ax.plot(m_giant, r_gas_inflated, color="#f43f5e", linestyle="-.", lw=2.0, label="Gigante Gasoso Irradiado Inflado")
+    ax.plot(m_rock, r_iron, color="#94a3b8", linestyle="--", lw=1.8, label="100% Iron (Fe)")
+    ax.plot(m_rock, r_earth_rock, color="#10b981", linestyle="-", lw=2.0, label="Earth-like Silicates (Rocky)")
+    ax.plot(m_rock, r_water50, color="#38bdf8", linestyle="-.", lw=1.8, label="50% Water (H₂O)")
+    ax.plot(m_rock, r_water100, color="#818cf8", linestyle=":", lw=2.0, label="100% Water / Volatiles")
+    ax.plot(m_giant, r_gas_cold, color="#c084fc", linestyle="-", lw=2.0, label="Cold Gas Giant (H/He)")
+    ax.plot(m_giant, r_gas_inflated, color="#f43f5e", linestyle="-.", lw=2.0, label="Irradiated Inflated Gas Giant")
 
     # Solar System reference planets
     ss_planets = [
-        ("Terra", 1.0, 1.0),
-        ("Vênus", 0.815, 0.949),
-        ("Urano", 14.5, 4.01),
-        ("Netuno", 17.1, 3.88),
-        ("Saturno", 95.2, 9.45),
-        ("Júpiter", 317.8, 11.21),
+        ("Earth", 1.0, 1.0),
+        ("Venus", 0.815, 0.949),
+        ("Uranus", 14.5, 4.01),
+        ("Neptune", 17.1, 3.88),
+        ("Saturn", 95.2, 9.45),
+        ("Jupiter", 317.8, 11.21),
     ]
     for p_name, m, r in ss_planets:
         ax.scatter(m, r, color="#fbbf24", marker="*", s=85, zorder=6)
@@ -732,6 +732,8 @@ def generate_mass_radius_density_diagram(catalog, output_png):
 
     # Plot all 50 Astro-Exo characterized planets
     for tgt in catalog:
+        if tgt.get("mass_earth") in [None, "", "---"] or tgt.get("radius_earth") in [None, "", "---"]:
+            continue
         m_val = float(tgt["mass_earth"])
         r_val = float(tgt["radius_earth"])
         rho = float(tgt["density_g_cm3"])
@@ -772,17 +774,17 @@ def generate_mass_radius_density_diagram(catalog, output_png):
     ax.set_xlim(0.4, 3000)
     ax.set_ylim(0.4, 25)
 
-    ax.set_xlabel("Massa Planetária ($M_p$ / $M_\\oplus$)", fontsize=11, color="#f8fafc")
-    ax.set_ylabel("Raio Planetário ($R_p$ / $R_\\oplus$)", fontsize=11, color="#f8fafc")
-    ax.set_title("Astro-Exo: Diagrama Empírico Massa-Raio-Densidade (50 Sistemas Reais)\n"
-                 "Fotometria Espacial (TESS/Kepler/K2) + Doppler de Alta Precisão (HARPS-N / HARPS / CORALIE / SOPHIE)",
+    ax.set_xlabel("Planetary Mass ($M_p$ / $M_\\oplus$)", fontsize=11, color="#f8fafc")
+    ax.set_ylabel("Planetary Radius ($R_p$ / $R_\\oplus$)", fontsize=11, color="#f8fafc")
+    ax.set_title("Astro-Exo: Empirical Mass-Radius-Density Diagram (50 Confirmed Exoplanets)\n"
+                 "Space Photometry (TESS/Kepler/K2) + High-Precision Doppler RV (HARPS-N / HARPS / CORALIE / SOPHIE)",
                  fontsize=11.5, pad=12)
 
     ax.grid(True, which="both", linestyle=":", alpha=0.25, color="#94a3b8")
     ax.legend(loc="lower right", facecolor="#1e293b", edgecolor="#334155", labelcolor="#f8fafc", fontsize=8)
 
     plt.tight_layout()
-    fig.savefig(output_png, dpi=200, facecolor=fig.get_facecolor(), edgecolor="none")
+    fig.savefig(output_png, dpi=300, facecolor=fig.get_facecolor(), edgecolor="none")
     plt.close(fig)
 
 
